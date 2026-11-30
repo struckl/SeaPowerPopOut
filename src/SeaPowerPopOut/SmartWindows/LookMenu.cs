@@ -139,27 +139,5 @@ internal static class LookMenu
         return row;
     }
 
-    private static Button Plain(string text, float width)
-    {
-        var button = new Button
-        {
-            Content = text,
-            Padding = new Thickness(6f, 1f, 6f, 1f),
-            Focusable = false,
-        };
-        if (width > 0f)
-            button.Width = width;
-        return button;
-    }
-
-    private static TextBlock Text(string text, bool bold = false) => new TextBlock
-    {
-        Text = text,
-        Foreground = Brush("#FFFFFFFF"),
-        FontWeight = bold ? FontWeight.Bold : FontWeight.Normal,
-        FontSize = 13f,
-        Margin = new Thickness(0f, 4f, 0f, 2f),
-    };
-
     private static string Percent(float v) => Math.Round(v * 100f).ToString("0", CultureInfo.InvariantCulture) + " %";
 }

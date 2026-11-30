@@ -24,7 +24,7 @@ namespace SeaPowerPopOut;
 /// <para>The screen is created the first time a window pops out in a mission and thrown away when the mission unloads.</para>
 /// </summary>
 [DefaultExecutionOrder(10000)]   // LateUpdate after the NoesisViews: the floating windows show this frame's picture
-internal sealed class PopOutScreen : RigHost
+internal sealed partial class PopOutScreen : RigHost
 {
     internal static PopOutScreen Instance => (PopOutScreen)Rig.Mod.Host;
 
@@ -102,6 +102,7 @@ internal sealed class PopOutScreen : RigHost
         SmartWindows.SmartFeatures.Update();
         if (smartHarmony == null && Rig.Hooks.IsActive(Patches.WindowsFeature))
             ApplySmartHooks();
+        CheckHotkeys();
         while (deferred.Count > 0)
         {
             try { deferred.Dequeue()(); }
@@ -298,10 +299,13 @@ internal sealed class PopOutScreen : RigHost
                 return;                               // not one of the host's windows (a dialog of some other view)
 
             AddButton(window, popped);
-            if (popped)
+            if (!popped)
+                HookDragOut(window);
+            else
             {
                 Place(window, Kind(content));
                 Track(window);
+                LayoutMenu.AddButton(window, LoadLayout, SaveLayout, HasLayout);
                 // A loading window hands the game's window commands its own keyboard; the main screen's is meant.
                 if (mainView != null)
                     GameWindow.CloseWindowCommand.Keyboard = mainView.Keyboard;
@@ -453,7 +457,7 @@ internal sealed class PopOutScreen : RigHost
     {
         screen = new GameObject("SeaPowerPopOut screen");
         UnityEngine.Object.DontDestroyOnLoad(screen);
-        board = new FloatingBoard(root, () => unitMenu?.CloseOnClick(onFloating: true));
+        board = new FloatingBoard(root, (ItemsControl)root.FindName("Items"), () => unitMenu?.CloseOnClick(onFloating: true));
         var view = screen.AddComponent<NoesisView>();
         view.UseRealTimeClock = true;             // windows keep animating while the game is paused
         view.EnableMouse = false;
@@ -501,6 +505,7 @@ internal sealed class PopOutScreen : RigHost
         scale.ScaleX = s;
         scale.ScaleY = s;
         board.Scale = s;
+        board.SetBaseMonitor(area);
         appliedScale = s;
     }
 

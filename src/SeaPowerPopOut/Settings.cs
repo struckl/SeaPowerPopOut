@@ -1,4 +1,5 @@
 using BepInEx.Configuration;
+using UnityEngine;
 
 namespace SeaPowerPopOut;
 
@@ -14,6 +15,12 @@ internal static class Settings
     public static ConfigEntry<bool> UnlimitedSize;
     public static ConfigEntry<bool> OnTop;
     public static ConfigEntry<bool> Snap;
+    public static ConfigEntry<int> RefreshRate;
+    public static ConfigEntry<bool> DragOut;
+    public static ConfigEntry<KeyboardShortcut> HideKey;
+    public static ConfigEntry<KeyboardShortcut> GlassKey;
+    public static ConfigEntry<float> GlassOpacity;
+    public static readonly ConfigEntry<string>[] LayoutSlots = new ConfigEntry<string>[3];
 
     public static ConfigEntry<string> PoppedWindows;
     public static ConfigEntry<string> WindowPlacement;
@@ -40,6 +47,18 @@ internal static class Settings
             "Switch to another program and they become normal windows again.");
         Snap = file.Bind("2. Pop-out screen", "Snap windows", true,
             "Dragged popped-out windows snap to each other's edges and to the monitor's edges. Hold Shift to move freely.");
+        RefreshRate = file.Bind("2. Pop-out screen", "Refresh rate", 15,
+            new ConfigDescription("How often a popped-out window shows what the game drew new, per second. Moving and " +
+                                  "resizing stay smooth at any rate; higher costs a little more frame time.",
+                                  new AcceptableValueRange<int>(5, 60)));
+        DragOut = file.Bind("2. Pop-out screen", "Drag out to pop", true,
+            "Drag a window by its title bar out of the game's window (onto another monitor) and it pops out there.");
+        HideKey = file.Bind("2. Pop-out screen", "Hide or show key", new KeyboardShortcut(KeyCode.P, KeyCode.LeftControl, KeyCode.LeftShift),
+            "Hides every popped-out window, and shows them again.");
+        GlassKey = file.Bind("2. Pop-out screen", "Glass mode key", new KeyboardShortcut(KeyCode.G, KeyCode.LeftControl, KeyCode.LeftShift),
+            "Glass mode: the popped-out windows turn see-through and every click goes through them to the game. Again to end it.");
+        GlassOpacity = file.Bind("2. Pop-out screen", "Glass opacity", 0.6f,
+            new ConfigDescription("How solid the windows are in glass mode (1 = fully).", new AcceptableValueRange<float>(0.1f, 1f)));
 
         PoppedWindows = file.Bind("3. Remembered layout", "Popped-out windows", "",
             "Windows that open on the pop-out screen (written by the mod when you use the pop-out button). " +
@@ -48,6 +67,9 @@ internal static class Settings
             "Size of each popped-out window: Name=x,y,width,height, x and y unused (written by the mod).");
         ScreenPlaces = file.Bind("3. Remembered layout", "Window places on the desktop", "",
             "Where each popped-out window sits on the desktop, in pixels: Name=x,y (written by the mod).");
+        for (int i = 0; i < LayoutSlots.Length; i++)
+            LayoutSlots[i] = file.Bind("3. Remembered layout", $"Layout {i + 1}", "",
+                "A saved set of popped-out windows (title bar menu > Layouts): Name=x,y,width,height (written by the mod).");
 
         WideCorners = file.Bind("4. All windows", "Wide resize corners", true,
             "The last bit of every window edge resizes diagonally (both sides at once), not just the tiny square " +

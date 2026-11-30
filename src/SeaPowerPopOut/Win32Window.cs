@@ -52,13 +52,17 @@ internal static class Win32Window
     public const uint WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, WM_LBUTTONDBLCLK = 0x0203,
         WM_RBUTTONDOWN = 0x0204, WM_RBUTTONUP = 0x0205, WM_MBUTTONDOWN = 0x0207, WM_MBUTTONUP = 0x0208,
         WM_MOUSEWHEEL = 0x020A, WM_MOUSELEAVE = 0x02A3, WM_SETCURSOR = 0x0020, WM_MOUSEACTIVATE = 0x0021,
-        WM_CAPTURECHANGED = 0x0215;
+        WM_CAPTURECHANGED = 0x0215, WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_CHAR = 0x0102,
+        WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
     public const int MA_NOACTIVATE = 3;
     public const int IDC_ARROW = 32512, IDC_SIZENWSE = 32642, IDC_SIZENESW = 32643, IDC_SIZEWE = 32644, IDC_SIZENS = 32645;
 
     private const uint CS_DBLCLKS = 0x0008;
     private const uint WS_POPUP = 0x80000000;
-    private const uint WS_EX_LAYERED = 0x00080000, WS_EX_TOOLWINDOW = 0x00000080, WS_EX_NOACTIVATE = 0x08000000;
+    private const uint WS_EX_LAYERED = 0x00080000, WS_EX_TOOLWINDOW = 0x00000080, WS_EX_NOACTIVATE = 0x08000000,
+        WS_EX_TRANSPARENT = 0x00000020;
+    private const int GWL_EXSTYLE = -20;
+    private const int MDT_EFFECTIVE_DPI = 0;
     private const int SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;
     private const uint ULW_ALPHA = 2;
     private const byte AC_SRC_OVER = 0, AC_SRC_ALPHA = 1;
@@ -99,6 +103,14 @@ internal static class Win32Window
     [DllImport("gdi32.dll")]
     private static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFOHEADER header, uint usage, out IntPtr bits, IntPtr section, uint offset);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string name);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] private static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Native.RECT rect);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
 
     // Every window of the class sends its messages here; the delegate must live as long as the game.
     private static WndProc router;
@@ -167,7 +179,7 @@ internal static class Win32Window
     /// Shows <paramref name="pixels"/> (BGRA, premultiplied alpha, bottom row first) as the window's picture at
     /// <paramref name="x"/>, <paramref name="y"/> on the desktop.
     /// </summary>
-    public static bool Present(IntPtr hwnd, byte[] pixels, int width, int height, int x, int y)
+    public static bool Present(IntPtr hwnd, byte[] pixels, int width, int height, int x, int y, byte alpha)
     {
         var header = new BITMAPINFOHEADER
         {
@@ -188,7 +200,7 @@ internal static class Win32Window
             var dst = new Native.POINT { X = x, Y = y };
             var src = new Native.POINT();
             var size = new SIZE { cx = width, cy = height };
-            var blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = AC_SRC_ALPHA };
+            var blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = alpha, AlphaFormat = AC_SRC_ALPHA };
             ok = UpdateLayeredWindow(hwnd, screen, ref dst, ref size, memory, ref src, 0, ref blend, ULW_ALPHA);
             SelectObject(memory, old);
             DeleteObject(bitmap);
@@ -254,5 +266,45 @@ internal static class Win32Window
     {
         long v = lParam.ToInt64();
         return new Native.POINT { X = (short)(v & 0xFFFF), Y = (short)((v >> 16) & 0xFFFF) };
+    }
+
+    /// <summary>The window takes the keyboard (a text field in it was clicked).</summary>
+    public static void Activate(IntPtr hwnd) => SetForegroundWindow(hwnd);
+
+    public static bool IsForeground(IntPtr hwnd) => GetForegroundWindow() == hwnd;
+
+    /// <summary>Clicks go through the window to whatever lies below (glass mode), or the window takes them again.</summary>
+    public static void SetClickThrough(IntPtr hwnd, bool through)
+    {
+        long style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+        style = through ? style | WS_EX_TRANSPARENT : style & ~(long)WS_EX_TRANSPARENT;
+        SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(style));
+    }
+
+    /// <summary>Windows' scaling of the monitor at a point, in dots per inch (96 = 100 %).</summary>
+    public static float DpiAt(Native.POINT p)
+    {
+        try
+        {
+            if (GetDpiForMonitor(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, out uint dpi, out _) == 0 && dpi > 0)
+                return dpi;
+        }
+        catch (DllNotFoundException) { }          // older Windows without per-monitor scaling: one scale for all
+        catch (EntryPointNotFoundException) { }
+        return 96f;
+    }
+
+    /// <summary>The game's own window on the desktop.</summary>
+    public static Native.RECT GameWindowRect()
+    {
+        GetWindowRect(Native.MainWindow, out Native.RECT r);
+        return r;
+    }
+
+    /// <summary>The (logical) left mouse button is held right now, wherever the pointer is.</summary>
+    public static bool LeftButtonHeld()
+    {
+        const int SM_SWAPBUTTON = 23, VK_LBUTTON = 0x01, VK_RBUTTON = 0x02;
+        return (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) != 0 ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0;
     }
 }

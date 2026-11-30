@@ -20,6 +20,9 @@ Pops the game's windows out into windows of their own that move freely over ever
 - A pop-out mark in the title bar turns a game window into a window of its own: drag it anywhere, across monitors or over the game, like any Windows window.
 - Works for the formation manager, message log, camera controls, unit status, sensor and doctrine windows.
 - Popped-out windows snap to each other and to the monitor edges (Shift moves one freely) and resize at their edges, beyond the game's maximum.
+- Drag a window out of the game to pop it; double-click its title bar to maximize it on its monitor.
+- Layouts: save and load sets of popped-out windows (title bar menu > Layouts).
+- Ctrl+Shift+P hides / shows them all; Ctrl+Shift+G glass mode (see-through, clicks go through).
 - Popped-out windows come back in the same place in the next mission.
 - Wide resize corners on every window, on both screens.
 - Remembered window positions, sizes and maximized state; a thin frame, double-click to maximize, a gear settings panel in nine languages.
@@ -47,6 +50,9 @@ Manual install: put `SeaPowerPopOut.dll` and `_info.ini` into `<Sea Power>\Sea P
 | 1. General > Enable mod | on | master switch for the whole mod |
 | 1. General > Enable window memory | on | master switch for every Smart Windows feature (needs a restart) |
 | 2. Pop-out screen > Monitor | 0 | where a window first opens: 0 = first monitor the game does not use; 1 = the game's; 2, 3 = the next ones |
+| 2. Pop-out screen > Refresh rate | 15 | new content per second in popped-out windows (5-60) |
+| 2. Pop-out screen > Hide or show key / Glass mode key | Ctrl+Shift+P / G | hotkeys |
+| 2. Pop-out screen > Drag out to pop | on | drag a window out of the game to pop it |
 | 2. Pop-out screen > Always on top | on | windows stay above other programs while you are in the game |
 | 2. Pop-out screen > UI scale | 1.0 | size of the windows there |
 | 3. Remembered layout > Popped-out windows | empty | clear it to bring every window back |
@@ -58,7 +64,6 @@ Manual install: put `SeaPowerPopOut.dll` and `_info.ini` into `<Sea Power>\Sea P
 ## Needs to know
 
 - Works with one monitor too: popped-out windows then float over the game.
-- Text fields in popped-out windows get no typing yet: the keyboard stays with the game.
 - Exclusive fullscreen with a second monitor can freeze the world view: use borderless windowed (Options > Graphics).
 - No game files are changed. Uninstall by unsubscribing or deleting the folder.
 

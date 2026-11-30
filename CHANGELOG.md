@@ -8,7 +8,13 @@
 - New: resizing snaps too: a dragged edge snaps to monitor edges and to the other windows' edges, and never reaches into empty space.
 - Changed: the pop-out screen no longer takes over a whole monitor; the setting See-through is gone (always so now).
 - Changed: places are remembered per window on the desktop (new config line "Window places on the desktop"); old places on the pop-out monitor are not carried over.
-- Known gap: typing into a text field of a popped-out window does not work yet.
+- New: typing into text fields of a popped-out window; Esc or a click elsewhere gives the keyboard back to the game.
+- New: maximize (double-click the title bar or the game's maximize button) fills the window's monitor; again to restore.
+- New: a window keeps its size to the eye on monitors with other Windows scaling (125 % beside 100 %).
+- New: drag a window by its title bar out of the game's window and it pops out there, still on the mouse.
+- New: Ctrl+Shift+P hides or shows every popped-out window; Ctrl+Shift+G glass mode (see-through, clicks go through to the game). Keys and glass opacity in the settings.
+- New: Layouts in the title bar menu: three slots, each a saved set of popped-out windows with places and sizes; Load brings exactly that set out.
+- New: setting Refresh rate (default 15 per second): how often popped-out windows show new content; moving and resizing stay smooth.
 - Not run in the game yet.
 
 ## 1.4.1 - 2026-11-22 - shorter R.A.T.S. Rigging notice

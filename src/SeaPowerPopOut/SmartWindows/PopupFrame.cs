@@ -43,4 +43,28 @@ internal static class PopupFrame
         PopOutScreen.Instance?.PopupOpened(popup, anchor);
         return true;
     }
+
+    /// <summary>A small button of a menu; width 0 = as wide as its text.</summary>
+    public static Button Plain(string text, float width)
+    {
+        var button = new Button
+        {
+            Content = text,
+            Padding = new Thickness(6f, 1f, 6f, 1f),
+            Focusable = false,
+        };
+        if (width > 0f)
+            button.Width = width;
+        return button;
+    }
+
+    /// <summary>A line of text in a menu.</summary>
+    public static TextBlock Text(string text, bool bold = false) => new TextBlock
+    {
+        Text = text,
+        Foreground = Brush("#FFFFFFFF"),
+        FontWeight = bold ? FontWeight.Bold : FontWeight.Normal,
+        FontSize = 13f,
+        Margin = new Thickness(0f, 4f, 0f, 2f),
+    };
 }

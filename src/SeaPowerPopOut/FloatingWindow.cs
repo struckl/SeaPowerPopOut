@@ -31,6 +31,8 @@ internal sealed class FloatingWindow
     public UnityEngine.Rect Shown;
     public bool ReadbackPending;
     public bool Dirty = true;
+    /// <summary>Size factor for the monitor's Windows scaling, relative to the monitor windows first open on.</summary>
+    public float Zoom = 1f;
 
     private bool leaveWatched;
     private Mode mode;
@@ -38,6 +40,8 @@ internal sealed class FloatingWindow
     private Native.POINT startCursor;
     private Vector2Int startPlace;
     private Vector2 startSize;
+    private Vector2Int? restorePlace;             // set while maximized: where it came from
+    private Vector2 restoreSize;
 
     public FloatingWindow(FloatingBoard board, GameWindow window, string kind, Vector2Int place)
     {
@@ -88,7 +92,7 @@ internal sealed class FloatingWindow
                 EndMode();
                 return IntPtr.Zero;
         }
-        return OnButton(msg, Win32Window.PointOf(lParam)) ? IntPtr.Zero : Win32Window.DefWindowProc(hwnd, msg, wParam, lParam);
+        return OnButton(msg, Win32Window.PointOf(lParam)) || OnKey(msg, wParam) ? IntPtr.Zero : Win32Window.DefWindowProc(hwnd, msg, wParam, lParam);
     }
 
     private bool OnButton(uint msg, Native.POINT local)
@@ -97,12 +101,42 @@ internal sealed class FloatingWindow
         {
             case Win32Window.WM_LBUTTONDOWN: LeftDown(local); return true;
             case Win32Window.WM_LBUTTONUP: LeftUp(local); return true;
-            case Win32Window.WM_LBUTTONDBLCLK: Button(local, MouseButton.Left, down: true, twice: true); return true;
+            case Win32Window.WM_LBUTTONDBLCLK: DoubleClick(local); return true;
             case Win32Window.WM_RBUTTONDOWN: Button(local, MouseButton.Right, down: true, twice: false); return true;
             case Win32Window.WM_RBUTTONUP: Button(local, MouseButton.Right, down: false, twice: false); return true;
             case Win32Window.WM_MBUTTONDOWN: Button(local, MouseButton.Middle, down: true, twice: false); return true;
             case Win32Window.WM_MBUTTONUP: Button(local, MouseButton.Middle, down: false, twice: false); return true;
             default: return false;
+        }
+    }
+
+    /// <summary>
+    /// Keys arrive only while a text field of this window has the keyboard (see <see cref="FloatingBoard.FocusAfterClick"/>).
+    /// Esc gives the keyboard back to the game.
+    /// </summary>
+    private bool OnKey(uint msg, IntPtr wParam)
+    {
+        int vk = wParam.ToInt32();
+        switch (msg)
+        {
+            case Win32Window.WM_KEYDOWN:
+            case Win32Window.WM_SYSKEYDOWN:
+                if (KeyMap.FromVirtualKey(vk) is Key down && down != Key.None)
+                    board.View?.KeyDown(down);
+                if (vk == 0x1B)
+                    board.ReturnKeyboard();
+                return true;
+            case Win32Window.WM_KEYUP:
+            case Win32Window.WM_SYSKEYUP:
+                if (KeyMap.FromVirtualKey(vk) is Key up && up != Key.None)
+                    board.View?.KeyUp(up);
+                return true;
+            case Win32Window.WM_CHAR:
+                if (vk >= 32)                     // control characters come as keys (Back, Enter, Esc)
+                    board.View?.Char((uint)vk);
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -144,7 +178,48 @@ internal sealed class FloatingWindow
         else if (board.OverHeader(Window, p))
             Begin(Mode.Drag);
         else
+        {
             board.View?.MouseButtonDown((int)p.x, (int)p.y, MouseButton.Left);
+            board.FocusAfterClick(this);
+        }
+    }
+
+    /// <summary>A double click on the title bar maximizes the window on its monitor (or restores it), as in Windows.</summary>
+    private void DoubleClick(Native.POINT local)
+    {
+        Vector2 p = ToPicture(local);
+        if (board.OverHeader(Window, p))
+            ToggleMaximize();
+        else
+            Button(local, MouseButton.Left, down: true, twice: true);
+    }
+
+    /// <summary>Fills the work area of the window's monitor, or goes back to where and how big it was.</summary>
+    public void ToggleMaximize()
+    {
+        if (restorePlace.HasValue)
+        {
+            Place = restorePlace.Value;
+            board.Resize(this, restoreSize);
+            restorePlace = null;
+        }
+        else
+        {
+            Vector2Int centre = ToDesktop(WindowRect.center);
+            Native.RECT a = Win32Window.WorkAreaAt(new Native.POINT { X = centre.x, Y = centre.y });
+            restorePlace = Place;
+            restoreSize = WindowRect.size;
+            Place = new Vector2Int(a.Left, a.Top);
+            board.Resize(this, new Vector2(a.Width, a.Height));
+        }
+        board.Remember(this);
+    }
+
+    /// <summary>Goes on with a drag that began on the main screen (the window was dragged out of the game).</summary>
+    public void ContinueDrag()
+    {
+        Win32Window.Capture(Handle);
+        Begin(Mode.Drag);
     }
 
     private void LeftUp(Native.POINT local)
@@ -187,6 +262,7 @@ internal sealed class FloatingWindow
     private void Begin(Mode next)
     {
         mode = next;
+        restorePlace = null;                      // moved or resized by hand: no longer maximized
         startCursor = Win32Window.Cursor();
         startPlace = Place;
         startSize = WindowRect.size;
@@ -204,7 +280,7 @@ internal sealed class FloatingWindow
     private void DragTo(Native.POINT cursor)
     {
         var wanted = new Vector2Int(startPlace.x + cursor.X - startCursor.X, startPlace.y + cursor.Y - startCursor.Y);
-        Place = board.Snap(this, wanted, cursor);
+        Place = DesktopSnap.Move(board.Windows, this, wanted, cursor);
         Vector2Int at = ToDesktop(Shown.min);
         Win32Window.MoveTo(Handle, at.x, at.y);
     }
@@ -215,7 +291,7 @@ internal sealed class FloatingWindow
         var r = UnityEngine.Rect.MinMaxRect(
             startPlace.x + ((edges & 1) != 0 ? dx : 0f), startPlace.y + ((edges & 4) != 0 ? dy : 0f),
             startPlace.x + startSize.x + ((edges & 2) != 0 ? dx : 0f), startPlace.y + startSize.y + ((edges & 8) != 0 ? dy : 0f));
-        r = board.SnapResize(this, r, edges, cursor);
+        r = DesktopSnap.Resize(board.Windows, this, r, edges, cursor);
         Vector2 size = board.Resize(this, r.size);
         // The edge held still stays put; a size the window could not take moves the dragged edge back.
         Place = new Vector2Int(

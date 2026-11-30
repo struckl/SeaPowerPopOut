@@ -32,6 +32,8 @@ internal sealed class SavedLayouts
 
     public bool TryGet(string pattern, out SavedLayout layout) => byPattern.TryGetValue(pattern, out layout);
 
+    public IEnumerable<string> Keys => byPattern.Keys;
+
     public void Set(string pattern, SavedLayout layout)
     {
         if (byPattern.TryGetValue(pattern, out SavedLayout old) && old.SameAs(layout))

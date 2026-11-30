@@ -20,30 +20,44 @@ internal sealed class FloatingBoard
     private const int TextureStep = 256;          // the picture grows in steps, not at every resize
     private const int MaxTexture = 16384;
     private const int Cascade = 40;               // pixels between windows opening at the default place
-    private const float SnapPixels = 24f;          // desktop pixels
     private const float TopmostCheckInterval = 0.5f;
 
     private readonly List<FloatingWindow> windows = new List<FloatingWindow>();
     private readonly FrameworkElement root;
+    private readonly ItemsControl items;
     private readonly Action clicked;
     private RenderTexture texture;
     private float scale = 1f;
+    private float baseDpi = 96f;
     private bool topmost;
     private float nextTopmostCheck;
+    private float nextRefresh;
+    private bool drawnSinceRefresh;
+    private bool hidden, glass;
+
+    /// <summary>A window dragged out of the game: when it opens here, the drag goes on in its own window.</summary>
+    public static string DragOnArrival;
 
     public NoesisView View { get; set; }
 
-    public FloatingBoard(FrameworkElement root, Action clicked)
+    public FloatingBoard(FrameworkElement root, ItemsControl items, Action clicked)
     {
         this.root = root;
+        this.items = items;
         this.clicked = clicked;
     }
+
+    public IReadOnlyList<FloatingWindow> Windows => windows;
 
     /// <summary>The picture the game draws the windows into; replaced when it has to grow.</summary>
     public RenderTexture Texture => texture ??= NewTexture(TextureStep, TextureStep);
 
     /// <summary>Pixels per window unit in the picture (and so on the desktop).</summary>
     public float Scale { set => scale = Mathf.Max(0.1f, value); }
+
+    /// <summary>The monitor whose Windows scaling the window size is made for; others scale from it.</summary>
+    public void SetBaseMonitor(Native.RECT area) =>
+        baseDpi = Win32Window.DpiAt(new Native.POINT { X = (area.Left + area.Right) / 2, Y = (area.Top + area.Bottom) / 2 });
 
     public bool Owns(IntPtr hwnd) => windows.Exists(w => w.Handle == hwnd);
 
@@ -56,8 +70,14 @@ internal sealed class FloatingBoard
     public void Update(List<GameWindow> gameWindows, List<UnityEngine.Rect> overlays)
     {
         Follow(gameWindows);
+        if (hidden)
+            return;
         LayOut();
-        bool drawn = View != null && View.NeedsRendering;
+        // New pixels at the refresh rate (setting); a window whose part changed (menu opened) gets them at once.
+        drawnSinceRefresh |= View != null && View.NeedsRendering;
+        bool refresh = Time.unscaledTime >= nextRefresh;
+        if (refresh)
+            nextRefresh = Time.unscaledTime + 1f / Mathf.Max(1, Settings.RefreshRate.Value);
         foreach (FloatingWindow w in windows)
         {
             if (!w.Alive)
@@ -68,9 +88,56 @@ internal sealed class FloatingBoard
                 w.Shown = shown;
                 w.Dirty = true;
             }
-            if ((drawn || w.Dirty) && !w.ReadbackPending)
+            if (refresh && drawnSinceRefresh)
+                w.Dirty = true;
+            if (w.Dirty && !w.ReadbackPending)
                 Read(w);
         }
+        if (refresh)
+            drawnSinceRefresh = false;
+    }
+
+    /// <summary>Hotkey: every popped-out window disappears, or comes back.</summary>
+    public void ToggleHidden()
+    {
+        hidden = !hidden;
+        foreach (FloatingWindow w in windows)
+        {
+            if (hidden)
+                Win32Window.Hide(w.Handle);
+            else
+                w.Dirty = true;
+        }
+        Rig.Log.Info(hidden ? "Popped-out windows hidden." : "Popped-out windows shown again.");
+    }
+
+    /// <summary>Hotkey: glass mode, the windows turn see-through and let every click through to the game, or back.</summary>
+    public void ToggleGlass()
+    {
+        glass = !glass;
+        foreach (FloatingWindow w in windows)
+        {
+            Win32Window.SetClickThrough(w.Handle, glass);
+            w.Dirty = true;
+        }
+        Rig.Log.Info(glass ? "Glass mode on: popped-out windows let clicks through." : "Glass mode off.");
+    }
+
+    /// <summary>After a click into a window: a text field that got the focus gets the keyboard; else the game keeps it.</summary>
+    internal void FocusAfterClick(FloatingWindow w)
+    {
+        UIElement focused = root.Keyboard?.FocusedElement;
+        if (focused is TextBox || focused is PasswordBox)
+            Win32Window.Activate(w.Handle);
+        else if (Win32Window.IsForeground(w.Handle))
+            ReturnKeyboard();
+    }
+
+    /// <summary>The keyboard goes back to the game's own window.</summary>
+    internal void ReturnKeyboard()
+    {
+        if (windows.Exists(w => Win32Window.IsForeground(w.Handle)))
+            Win32Window.Activate(Native.MainWindow);
     }
 
     public void KeepOnTop(bool wanted)
@@ -120,128 +187,34 @@ internal sealed class FloatingBoard
         return false;
     }
 
-    /// <summary>
-    /// A dragged window's place: snapped to every monitor's edges and to the other windows (unless Shift is held), and
-    /// never out into empty space. The snap works from where the mouse wants the window, so dragging on past a monitor
-    /// edge lets go of it and the window crosses onto the next monitor.
-    /// </summary>
-    internal Vector2Int Snap(FloatingWindow moving, Vector2Int wanted, Native.POINT cursor)
-    {
-        List<Native.RECT> areas = Win32Window.WorkAreas();
-        var r = new UnityEngine.Rect(wanted.x, wanted.y, moving.WindowRect.width, moving.WindowRect.height);
-        if (Settings.Snap.Value && !Win32Window.ShiftHeld())
-            r.position = new Vector2(SnapAxis(r, areas, moving, horizontal: true), SnapAxis(r, areas, moving, horizontal: false));
-        if (!Covered(r, areas))
-            r.position = Inside(r, Win32Window.WorkAreaAt(cursor));
-        return new Vector2Int(Mathf.RoundToInt(r.x), Mathf.RoundToInt(r.y));
-    }
-
-    /// <summary>
-    /// The window's position on one axis with whichever of its two edges is nearer to a snap target snapped
-    /// (<see cref="SnapEdge"/>: monitor edges, other windows' edges).
-    /// </summary>
-    private float SnapAxis(UnityEngine.Rect r, List<Native.RECT> areas, FloatingWindow moving, bool horizontal)
-    {
-        float lo = horizontal ? r.xMin : r.yMin, hi = horizontal ? r.xMax : r.yMax;
-        float dLo = SnapEdge(lo, r, areas, moving, horizontal) - lo;
-        float dHi = SnapEdge(hi, r, areas, moving, horizontal) - hi;
-        float d = dLo == 0f ? dHi : dHi == 0f ? dLo : Mathf.Abs(dLo) <= Mathf.Abs(dHi) ? dLo : dHi;
-        return lo + d;
-    }
-
-    /// <summary>
-    /// A resized window's box (desktop pixels): each dragged edge snaps to monitor edges and to the other windows'
-    /// edges (unless Shift is held), and never reaches out into empty space.
-    /// </summary>
-    internal UnityEngine.Rect SnapResize(FloatingWindow moving, UnityEngine.Rect r, int edges, Native.POINT cursor)
-    {
-        List<Native.RECT> areas = Win32Window.WorkAreas();
-        if (Settings.Snap.Value && !Win32Window.ShiftHeld())
-        {
-            if ((edges & 1) != 0) r.xMin = SnapEdge(r.xMin, r, areas, moving, horizontal: true);
-            if ((edges & 2) != 0) r.xMax = SnapEdge(r.xMax, r, areas, moving, horizontal: true);
-            if ((edges & 4) != 0) r.yMin = SnapEdge(r.yMin, r, areas, moving, horizontal: false);
-            if ((edges & 8) != 0) r.yMax = SnapEdge(r.yMax, r, areas, moving, horizontal: false);
-        }
-        if (Covered(r, areas))
-            return r;
-        Native.RECT a = Win32Window.WorkAreaAt(cursor);
-        if ((edges & 1) != 0) r.xMin = Mathf.Max(r.xMin, a.Left);
-        if ((edges & 2) != 0) r.xMax = Mathf.Min(r.xMax, a.Right);
-        if ((edges & 4) != 0) r.yMin = Mathf.Max(r.yMin, a.Top);
-        if ((edges & 8) != 0) r.yMax = Mathf.Min(r.yMax, a.Bottom);
-        return r;
-    }
-
-    /// <summary>The nearest target for one dragged edge: a monitor edge or another window's edge beside it.</summary>
-    private float SnapEdge(float edge, UnityEngine.Rect r, List<Native.RECT> areas, FloatingWindow moving, bool horizontal)
-    {
-        var nearest = new SmartWindows.WindowGeometry.Nearest(edge, SnapPixels);
-        foreach (Native.RECT a in areas)
-        {
-            if (!Overlaps(r, new UnityEngine.Rect(a.Left, a.Top, a.Width, a.Height), !horizontal, 0f))
-                continue;
-            nearest.Try(horizontal ? a.Left : a.Top);
-            nearest.Try(horizontal ? a.Right : a.Bottom);
-        }
-        foreach (FloatingWindow w in windows)
-        {
-            if (w == moving || !w.Alive)
-                continue;
-            var o = new UnityEngine.Rect(w.Place.x, w.Place.y, w.WindowRect.width, w.WindowRect.height);
-            if (!Overlaps(r, o, !horizontal, SnapPixels))
-                continue;
-            nearest.Try(horizontal ? o.xMin : o.yMin);
-            nearest.Try(horizontal ? o.xMax : o.yMax);
-        }
-        return nearest.Best;
-    }
-
-    /// <summary>The two boxes overlap (within <paramref name="reach"/>) along one axis.</summary>
-    private static bool Overlaps(UnityEngine.Rect a, UnityEngine.Rect b, bool horizontal, float reach) =>
-        horizontal ? a.xMin < b.xMax + reach && a.xMax > b.xMin - reach : a.yMin < b.yMax + reach && a.yMax > b.yMin - reach;
-
-    /// <summary>Every point along the window's border lies on some monitor: no part hangs out into empty space.</summary>
-    private static bool Covered(UnityEngine.Rect r, List<Native.RECT> areas)
-    {
-        const float Step = 32f;
-        int nx = Mathf.Max(1, Mathf.CeilToInt(r.width / Step)), ny = Mathf.Max(1, Mathf.CeilToInt(r.height / Step));
-        for (int i = 0; i <= nx; i++)
-        {
-            float x = Mathf.Lerp(r.xMin, r.xMax - 1f, i / (float)nx);
-            if (!OnSome(x, r.yMin, areas) || !OnSome(x, r.yMax - 1f, areas))
-                return false;
-        }
-        for (int i = 0; i <= ny; i++)
-        {
-            float y = Mathf.Lerp(r.yMin, r.yMax - 1f, i / (float)ny);
-            if (!OnSome(r.xMin, y, areas) || !OnSome(r.xMax - 1f, y, areas))
-                return false;
-        }
-        return true;
-    }
-
-    private static bool OnSome(float x, float y, List<Native.RECT> areas) =>
-        areas.Exists(a => x >= a.Left && x < a.Right && y >= a.Top && y < a.Bottom);
-
-    /// <summary>The window pushed inside one monitor (its top left corner, when it is bigger than the monitor).</summary>
-    private static Vector2 Inside(UnityEngine.Rect r, Native.RECT a) => new Vector2(
-        Mathf.Max(a.Left, Mathf.Min(r.x, a.Right - r.width)),
-        Mathf.Max(a.Top, Mathf.Min(r.y, a.Bottom - r.height)));
-
     /// <summary>Sets a resized window's size (frame included, pixels); returns the size it can take.</summary>
     internal Vector2 Resize(FloatingWindow w, Vector2 wanted)
     {
         GameWindow window = w.Window;
-        float frameX = w.WindowRect.width - window.ActualWidth * scale;
-        float frameY = w.WindowRect.height - window.ActualHeight * scale;
-        float width = Mathf.Max(wanted.x - frameX, Mathf.Max(window.MinWidth, 40f) * scale) / scale;
-        float height = Mathf.Max(wanted.y - frameY, Mathf.Max(window.MinHeight, 30f) * scale) / scale;
+        float unit = scale * w.Zoom;
+        float frameX = w.WindowRect.width - window.ActualWidth * unit;
+        float frameY = w.WindowRect.height - window.ActualHeight * unit;
+        float width = Mathf.Max(wanted.x - frameX, Mathf.Max(window.MinWidth, 40f) * unit) / unit;
+        float height = Mathf.Max(wanted.y - frameY, Mathf.Max(window.MinHeight, 30f) * unit) / unit;
         if (!float.IsInfinity(window.MaxWidth)) width = Mathf.Min(width, window.MaxWidth);
         if (!float.IsInfinity(window.MaxHeight)) height = Mathf.Min(height, window.MaxHeight);
         window.Width = width;
         window.Height = height;
-        return new Vector2(width * scale + frameX, height * scale + frameY);
+        return new Vector2(width * unit + frameX, height * unit + frameY);
+    }
+
+    /// <summary>The open windows of a loaded layout take its places and sizes.</summary>
+    public void Arrange(SmartWindows.SavedLayouts set)
+    {
+        foreach (FloatingWindow w in windows)
+        {
+            if (!set.TryGet(w.Kind, out SmartWindows.SavedLayout p))
+                continue;
+            w.Place = new Vector2Int((int)p.X, (int)p.Y);
+            if (!float.IsNaN(p.W)) w.Window.Width = p.W;
+            if (!float.IsNaN(p.H)) w.Window.Height = p.H;
+            w.Dirty = true;
+        }
     }
 
     internal void Remember(FloatingWindow w) => Layout.SetScreenPlace(w.Kind, w.Place.x, w.Place.y);
@@ -273,6 +246,14 @@ internal sealed class FloatingBoard
             return;
         }
         windows.Add(w);
+        if (glass)
+            Win32Window.SetClickThrough(w.Handle, true);
+        if (DragOnArrival == kind)
+        {
+            DragOnArrival = null;
+            if (Win32Window.LeftButtonHeld())
+                w.ContinueDrag();
+        }
     }
 
     /// <summary>The remembered place, kept on a monitor that is still there; else the pop-out screen, cascaded.</summary>
@@ -290,20 +271,49 @@ internal sealed class FloatingBoard
         return new Vector2Int(area.Left + step, area.Top + step);
     }
 
-    /// <summary>The windows side by side in the picture, each with room around it, and the picture big enough.</summary>
+    /// <summary>
+    /// The windows side by side in the picture (in its pixels), each with room around it, and the picture big enough.
+    /// The game's maximize button maximizes on the window's monitor instead of over the whole picture.
+    /// </summary>
     private void LayOut()
     {
-        float x = Gap, height = 0f;
+        float room = Gap * scale, x = room, height = 0f;
         foreach (FloatingWindow w in windows)
         {
             GameWindow window = w.Window;
-            if (Math.Abs(window.X - x) > 0.5f) window.X = x;
-            if (Math.Abs(window.Y - Gap) > 0.5f) window.Y = Gap;
-            x += window.ActualWidth + Gap;
-            height = Mathf.Max(height, window.ActualHeight);
+            FollowScaling(w);
+            if (window.Maximized)
+            {
+                window.Maximized = false;
+                w.ToggleMaximize();
+            }
+            float unit = scale * w.Zoom;
+            if (Math.Abs(window.X - x / unit) > 0.5f) window.X = x / unit;
+            if (Math.Abs(window.Y - room / unit) > 0.5f) window.Y = room / unit;
             w.WindowRect = ScreenCutOut.Bounds(Frame(window)) ?? default;
+            x += Mathf.Max(w.WindowRect.width, window.ActualWidth * unit) + room;
+            height = Mathf.Max(height, w.WindowRect.height);
         }
-        Grow(Mathf.CeilToInt(x * scale), Mathf.CeilToInt((height + 2f * Gap) * scale));
+        Grow(Mathf.CeilToInt(x), Mathf.CeilToInt(height + 2f * room));
+    }
+
+    /// <summary>
+    /// A window on a monitor with other Windows scaling (125 % beside 100 %) is drawn that much bigger, so it keeps its
+    /// size to the eye when it crosses over, as Windows' own windows do.
+    /// </summary>
+    private void FollowScaling(FloatingWindow w)
+    {
+        if (w.WindowRect.width <= 0f || items == null)
+            return;
+        Vector2Int centre = w.ToDesktop(w.WindowRect.center);
+        float zoom = Win32Window.DpiAt(new Native.POINT { X = centre.x, Y = centre.y }) / baseDpi;
+        if (Mathf.Abs(zoom - w.Zoom) < 0.01f)
+            return;
+        if (!(items.ItemContainerGenerator.ContainerFromItem(w.Window.DataContext) is FrameworkElement container))
+            return;
+        container.LayoutTransform = Mathf.Abs(zoom - 1f) < 0.01f ? null : new ScaleTransform(zoom, zoom);
+        w.Zoom = zoom;
+        w.Dirty = true;
     }
 
     private static FrameworkElement Frame(GameWindow window) =>
@@ -374,16 +384,17 @@ internal sealed class FloatingBoard
             request => Arrived(w, request, r));
     }
 
-    private static void Arrived(FloatingWindow w, AsyncGPUReadbackRequest request, UnityEngine.Rect r)
+    private void Arrived(FloatingWindow w, AsyncGPUReadbackRequest request, UnityEngine.Rect r)
     {
         w.ReadbackPending = false;
-        if (!w.Alive || request.hasError)
+        if (!w.Alive || request.hasError || hidden)
             return;
         int width = (int)r.width, height = (int)r.height;
         byte[] pixels = request.GetData<byte>().ToArray();
         if (pixels.Length < width * height * 4)
             return;
         Vector2Int at = w.ToDesktop(r.min);
-        Win32Window.Present(w.Handle, pixels, width, height, at.x, at.y);
+        byte alpha = glass ? (byte)Mathf.RoundToInt(Mathf.Clamp01(Settings.GlassOpacity.Value) * 255f) : (byte)255;
+        Win32Window.Present(w.Handle, pixels, width, height, at.x, at.y, alpha);
     }
 }
