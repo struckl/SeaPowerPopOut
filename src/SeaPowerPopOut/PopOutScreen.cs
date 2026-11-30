@@ -14,20 +14,16 @@ using GameWindow = SeapowerUI.Window;
 namespace SeaPowerPopOut;
 
 /// <summary>
-/// The pop-out monitor: a second Noesis view on another Unity display, built the way the game builds its own
-/// second-monitor map (<c>SecondDisplayMapHandler</c>: a camera with <c>targetDisplay</c> plus a NoesisView).
+/// The pop-out screen: a second Noesis view that draws into a picture of its own, never onto a monitor; each window
+/// on it is shown in a desktop window of its own (<see cref="FloatingBoard"/>), so it moves like any Windows window.
 /// <para>Its root carries a second instance of the game's own <see cref="WindowHost"/> and the main game view's
 /// resources, so a window's content (FormationManagerViewModel, EventLogViewModel, UnitStatusViewModel ...) renders
 /// over there with the game's own templates, title bar, dragging and resizing. Popping a window out only moves its
 /// content object from the main host's <c>Windows</c> to ours; its close button routes to our host and the main
 /// host is patched to know about it (see <see cref="Patches"/>).</para>
-/// <para>The screen is created the first time a window pops out in a mission (activating a Unity display can't be
-/// undone, so it never happens unasked) and thrown away when the mission unloads.</para>
-/// <para>Unity shows a display in a window covering the whole monitor. <see cref="MonitorWindow"/> cuts that window
-/// down to the popped-out windows (with a thin frame that is their resize border) and whatever tooltip, context menu
-/// or drop-down they have open, so around them the desktop shows through and the windows float freely.</para>
+/// <para>The screen is created the first time a window pops out in a mission and thrown away when the mission unloads.</para>
 /// </summary>
-[DefaultExecutionOrder(10000)]   // LateUpdate after the NoesisViews: the cut-out follows this frame's layout
+[DefaultExecutionOrder(10000)]   // LateUpdate after the NoesisViews: the floating windows show this frame's picture
 internal sealed class PopOutScreen : RigHost
 {
     internal static PopOutScreen Instance => (PopOutScreen)Rig.Mod.Host;
@@ -37,11 +33,8 @@ internal sealed class PopOutScreen : RigHost
     private static readonly HashSet<string> StayHome = new HashSet<string> { SmartWindows.GameWindows.MapViewModel, SmartWindows.GameWindows.WorldViewModel };
 
     private const float SaveInterval = 3f;
-    private const float YieldCheckInterval = 1f;       // while no screen is open: does the game want a monitor back?
-    private const int ReleaseAfterFrames = 3;          // a release the screen does get arrives a frame or two late
-    private const int ShapeErrorsLogged = 3;           // the cut-out runs every frame: an error is not logged each time
+    private const int UpdateErrorsLogged = 3;          // the floating windows update every frame: an error is not logged each time
     private const float FrameWidth = 5f;          // resize border around popped-out windows (window units)
-    private const string FrameBrushKey = "Brush.Window.Header";
 
     private static readonly MethodInfo CreateView = AccessTools.Method(typeof(NoesisView), "CreateView", new[] { typeof(FrameworkElement) });
     private static readonly MethodInfo SetCurrentHost = AccessTools.PropertySetter(typeof(WindowHostManager), nameof(WindowHostManager.CurrentHost));
@@ -55,9 +48,7 @@ internal sealed class PopOutScreen : RigHost
     <i:Interaction.Behaviors>
         <local:WindowHost x:Name='PopOutHost' />
     </i:Interaction.Behaviors>
-    <Grid x:Name='Backdrop' Background='#FF0A0F14'>
-        <TextBlock x:Name='Hint' HorizontalAlignment='Center' VerticalAlignment='Center' TextAlignment='Center'
-                   TextWrapping='Wrap' MaxWidth='640' FontSize='18' Foreground='#66FFFFFF' />
+    <Grid>
         <Grid>
             <Grid.LayoutTransform>
                 <ScaleTransform x:Name='Scale' ScaleX='1' ScaleY='1' />
@@ -79,68 +70,26 @@ internal sealed class PopOutScreen : RigHost
     </Grid>
 </local:ScalableUserControl>";
 
-    internal static bool DisplayAvailable => Display.displays.Length > 1;
-
-    /// <summary>
-    /// The monitor windows pop out to (Unity display index, -1 = none): the configured one, unless the game draws its
-    /// world view or second-screen map there - then, as with "automatic", the first monitor the game leaves alone.
-    /// Only when every other monitor is taken do the windows float over the game's own view.
-    /// </summary>
-    private static int ChooseDisplay()
-    {
-        int count = Display.displays.Length;
-        int wanted = Settings.Monitor.Value - 1;
-        if (wanted >= 1 && wanted < count && !GameDrawsOn(wanted))
-            return wanted;
-        for (int i = 1; i < count; i++)
-        {
-            if (!GameDrawsOn(i))
-                return i;
-        }
-        if (wanted >= 1 && wanted < count)
-            return wanted;
-        return count > 1 ? 1 : -1;
-    }
-
-    /// <summary>Monitor number (1-based, as in the config) the next pop-out goes to.</summary>
-    private int TargetMonitor => (screenDisplay >= 1 ? screenDisplay : ChooseDisplay()) + 1;
-
     // The mission's main game view and its window host.
     private MainGameView mainView;
     private WindowHost mainHost;
 
     // The pop-out screen, while open.
-    private int screenDisplay = -1;               // its Unity display index
     private MainGameView builtFor;
     private GameObject screen;
-    private UnityEngine.Camera screenCamera;
     private ScalableUserControl root;
     private WindowHost host;
-    private Grid backdrop;
-    private TextBlock hint;
     private ScaleTransform scale;
     private float appliedScale;
-    private bool shared;                          // the game draws its own map or world view on that monitor too
-    private SolidColorBrush backdropBrush;
-    private NoesisView screenView;
-    private ItemsControl items;
-
-    // See-through: only the windows (and their open popups) of the screen show on the monitor.
-    private MonitorWindow monitor;
-    private bool seeThrough;
+    private FloatingBoard board;
     private readonly ScreenCutOut cutOut = new ScreenCutOut();
     private static bool overlayHooks;
+    private int updateErrors;
 
     private UnitMenuCopy unitMenu;
 
-    // A press on the screen whose release went to another program (the pointer had left the see-through cut-out).
-    private bool pressed;
-    private int releasedFrames;
-    private Vector2 pointer;
-    private int shapeErrors;
-
     private readonly Queue<Action> deferred = new Queue<Action>();
-    private float nextSave, nextYieldCheck;
+    private float nextSave;
 
     // Stage two of the patches (see Patches) goes in once the game's first window host exists; the Smart Windows hooks follow.
     private Harmony smartHarmony;
@@ -163,16 +112,12 @@ internal sealed class PopOutScreen : RigHost
             try
             {
                 unitMenu?.Return();
-                unitMenu?.CloseElsewhere(screenDisplay);
+                // Unity sees only clicks on the game's own window: one there closes the unit menu of the pop-out screen.
+                if (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1) || Input.GetMouseButtonDown(2))
+                    unitMenu?.CloseOnClick(onFloating: false);
                 UpdateScreen(force: false);
-                ReleaseLostClick();
             }
             catch (Exception ex) { Rig.Log.Error($"screen update: {ex.Message}"); }
-        }
-        else if (Time.unscaledTime >= nextYieldCheck)
-        {
-            nextYieldCheck = Time.unscaledTime + YieldCheckInterval;
-            MonitorWindow.YieldTo(GameDrawsOn);
         }
         if (Time.unscaledTime >= nextSave)
         {
@@ -183,16 +128,17 @@ internal sealed class PopOutScreen : RigHost
 
     private void LateUpdate()
     {
-        if (host == null || !seeThrough)
+        if (host == null || board == null)
             return;
         try
         {
-            monitor.Shape(cutOut.Collect(pressed), screenCamera.pixelWidth, screenCamera.pixelHeight);
+            board.Update(cutOut.Current(), cutOut.Overlays());
+            board.KeepOnTop(Settings.OnTop.Value);
         }
         catch (Exception ex)
         {
-            if (shapeErrors++ < ShapeErrorsLogged)
-                Rig.Log.Error($"see-through: {ex}");
+            if (updateErrors++ < UpdateErrorsLogged)
+                Rig.Log.Error($"floating windows: {ex}");
         }
     }
 
@@ -218,12 +164,10 @@ internal sealed class PopOutScreen : RigHost
         SmartWindows.SmartFeatures.Apply(smartHarmony);
 
         // Listed here rather than at plugin load, where Unity reported only the game's monitor.
-        Display[] displays = Display.displays;
-        for (int i = 0; i < displays.Length; i++)
-            Rig.Log.Info($"Monitor {i + 1}: {displays[i].systemWidth}x{displays[i].systemHeight}" + (i == 0 ? " (game)" : ""));
-        Rig.Log.Info(DisplayAvailable
-            ? $"Window hooks in place. Pop-out monitor: {ChooseDisplay() + 1}"
-            : "Window hooks in place. Only one monitor - the pop-out buttons stay hidden.");
+        List<Native.RECT> areas = Win32Window.WorkAreas();
+        for (int i = 0; i < areas.Count; i++)
+            Rig.Log.Info($"Monitor {i + 1}: work area {areas[i]}" + (i == 0 ? " (game)" : ""));
+        Rig.Log.Info("Window hooks in place.");
     }
 
     protected override void OnMissionReady()
@@ -242,7 +186,7 @@ internal sealed class PopOutScreen : RigHost
             // went to the main screen; the ones remembered as popped out move over once the mission runs.
             deferred.Enqueue(() =>
             {
-                if (!DisplayAvailable || MainHost == null)
+                if (MainHost == null)
                     return;
                 foreach (object content in MainHost.Windows.Where(w => Layout.IsPopped(Kind(w)) && !StayHome.Contains(Kind(w))).ToList())
                     Move(content, toPopOut: true, remember: false);
@@ -345,7 +289,7 @@ internal sealed class PopOutScreen : RigHost
         {
             CornerResize.Attach(window);
             object content = window.DataContext;
-            if (content == null || !DisplayAvailable || StayHome.Contains(Kind(content)) || !TopLevel(window))
+            if (content == null || StayHome.Contains(Kind(content)) || !TopLevel(window))
                 return;
             // A window's content sits in exactly one of the two hosts (Move takes it out of one before adding it to
             // the other), so membership says which screen the window is on.
@@ -375,7 +319,7 @@ internal sealed class PopOutScreen : RigHost
 
     private void AddButton(GameWindow window, bool popped)
     {
-        string label = popped ? "Back to the main screen" : $"Pop out to monitor {TargetMonitor}";
+        string label = popped ? "Back to the main screen" : "Pop out into a window of its own";
         SmartWindows.TitleMenu.Set(window, "popout", 0, label, popped ? InIcon : OutIcon, anchor =>
         {
             object content = window.DataContext;
@@ -406,7 +350,7 @@ internal sealed class PopOutScreen : RigHost
         if (remember)
             Layout.SetPopped(kind, toPopOut);
         WindowHostCommands.CloseWindowCommand.UpdateCanExecute();
-        Rig.Log.Info(toPopOut ? $"{kind} popped out to monitor {screenDisplay + 1}" : $"{kind} back on the main screen");
+        Rig.Log.Info(toPopOut ? $"{kind} popped out" : $"{kind} back on the main screen");
     }
 
     private static void AddTo(WindowHost target, object content)
@@ -424,21 +368,19 @@ internal sealed class PopOutScreen : RigHost
             window.MaxWidth = float.PositiveInfinity;
             window.MaxHeight = float.PositiveInfinity;
         }
-        // The resize border lies outside the window; on a see-through monitor it shows, as a thin frame.
+        // The resize border lies outside the window; it shows as a thin frame.
         if (window.ResizeHandleWidth > FrameWidth)
             window.ResizeHandleWidth = FrameWidth;
+        // Its place in the picture is the board's: anchors to the bottom right (unit status) must not move it.
+        GameMouse.MarkUserPositioned?.Invoke(window, null);
+        SmartWindows.HostArea.ReleaseAnchors(window);
         if (Layout.TryGetPlacement(kind, out SmartWindows.SavedLayout p))
         {
-            // Stops windows anchored to the bottom right (unit status) from snapping back to their corner.
-            GameMouse.MarkUserPositioned?.Invoke(window, null);
-            if (!float.IsNaN(p.X)) window.X = p.X;
-            if (!float.IsNaN(p.Y)) window.Y = p.Y;
             // A size is only remembered once it was resized, also for windows that size themselves (formation
             // manager): then it is the player's.
             if (!float.IsNaN(p.W)) window.Width = p.W;
             if (!float.IsNaN(p.H)) window.Height = p.H;
         }
-        window.PositionChanged += (sender, args) => Remember(window);
         window.SizeChanged += (sender, args) => Remember(window);
     }
 
@@ -449,8 +391,8 @@ internal sealed class PopOutScreen : RigHost
             return;
         Layout.SetPlacement(Kind(content), new SmartWindows.SavedLayout
         {
-            X = window.X,
-            Y = window.Y,
+            X = float.NaN,
+            Y = float.NaN,
             W = float.IsNaN(window.Width) ? float.NaN : window.Width,
             H = float.IsNaN(window.Height) ? float.NaN : window.Height,
         });
@@ -462,19 +404,17 @@ internal sealed class PopOutScreen : RigHost
             return true;
         if (Mod.Quitting)
             return false;
-        int index = ChooseDisplay();
-        if (index < 1 || MainHost == null)
+        if (MainHost == null)
             return false;
         try
         {
-            Display display = ActivateDisplay(index);
             BuildRoot();
-            BuildView(index);
+            BuildView();
             // Our host and view grabbed the game's window commands for their own keyboard; give it back.
             WindowHostCommands.OpenWindowCommand.Keyboard = mainView.Keyboard;
             WindowHostCommands.CloseWindowCommand.Keyboard = mainView.Keyboard;
             UpdateScreen(force: true);
-            LogOpened(index, display);
+            LogOpened();
             return true;
         }
         catch (Exception ex)
@@ -485,22 +425,7 @@ internal sealed class PopOutScreen : RigHost
         }
     }
 
-    /// <summary>Unity shows the display as a window over the whole monitor; activating it cannot be undone.</summary>
-    private Display ActivateDisplay(int index)
-    {
-        screenDisplay = index;
-        Display display = Display.displays[index];
-        monitor = MonitorWindow.For(index);
-        if (!display.active)
-        {
-            monitor.BeforeActivate();
-            display.Activate();
-        }
-        SecondaryDisplayBlanker.Register(index);
-        return display;
-    }
-
-    /// <summary>The screen's XAML root: our window host, the backdrop, the scaled layer of the windows and the unit menu.</summary>
+    /// <summary>The screen's XAML root: our window host, the scaled layer of the windows and the unit menu.</summary>
     private void BuildRoot()
     {
         root = (ScalableUserControl)Noesis.GUI.ParseXaml(RootXaml);
@@ -509,19 +434,11 @@ internal sealed class PopOutScreen : RigHost
             throw new InvalidOperationException("pop-out window host missing");
         // WindowHost's constructor makes itself the game's "current" host; the game means the main one by that.
         SetCurrentHost?.Invoke(Singleton<WindowHostManager>.Instance, new object[] { mainHost });
-        backdrop = (Grid)root.FindName("Backdrop");
-        hint = (TextBlock)root.FindName("Hint");
         scale = (ScaleTransform)root.FindName("Scale");
-        items = (ItemsControl)root.FindName("Items");
-        root.PreviewMouseLeftButtonDown += (sender, args) => pressed = true;
-        root.PreviewMouseLeftButtonUp += (sender, args) => pressed = false;
         root.PreviewMouseRightButtonDown += (sender, args) => unitMenu?.Lend();
         root.PreviewMouseRightButtonUp += (sender, args) => unitMenu?.Lend();
         root.GotMouseCapture += OnCapture;
         HookOverlays();
-        backdropBrush = backdrop.Background as SolidColorBrush;
-        hint.Text = "Pop-out screen\n\nThe pop-out button in a window's title bar moves it here, " +
-                    "the same button on this screen sends it back.";
         root.Resources = ScreenResources.Flatten(mainView.Resources);
         root.DataContext = mainView.DataContext;
         builtFor = mainView;
@@ -529,113 +446,73 @@ internal sealed class PopOutScreen : RigHost
     }
 
     /// <summary>
-    /// A camera on the display and a NoesisView of the root, built the way the game builds its own second-monitor map
-    /// (<c>SecondDisplayMapHandler</c>).
+    /// A NoesisView of the root that draws into the board's picture instead of onto a monitor; the mouse comes from
+    /// the floating windows, the keyboard stays with the game's own view.
     /// </summary>
-    private void BuildView(int index)
+    private void BuildView()
     {
         screen = new GameObject("SeaPowerPopOut screen");
         UnityEngine.Object.DontDestroyOnLoad(screen);
-        screenCamera = screen.AddComponent<UnityEngine.Camera>();
-        screenCamera.cullingMask = 0;
-        screenCamera.depth = 90f;
-        screenCamera.targetDisplay = index;
-        screenCamera.backgroundColor = UnityEngine.Color.black;
-        screenCamera.useOcclusionCulling = false;
-        screenCamera.allowHDR = false;
-        screenCamera.allowMSAA = false;
+        board = new FloatingBoard(root, () => unitMenu?.CloseOnClick(onFloating: true));
         var view = screen.AddComponent<NoesisView>();
         view.UseRealTimeClock = true;             // windows keep animating while the game is paused
+        view.EnableMouse = false;
+        view.EnableKeyboard = false;
+        view.EnableTouch = false;
         if (DM._noesisView != null)
             view.DPIScale = DM._noesisView.DPIScale;
+        view.Texture = board.Texture;
         CreateView.Invoke(view, new object[] { root });
-        screenView = view;
+        board.View = view;
     }
 
-    private void LogOpened(int index, Display display)
+    private static void LogOpened()
     {
-        if (Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen)
-            Rig.Log.Warn("The game runs in exclusive fullscreen: with a second monitor in use the picture of the world view " +
-                        "can freeze there (Unity). Borderless windowed (Options > Graphics) avoids it.");
-        Rig.Log.Info($"Pop-out screen open on monitor {index + 1} ({display.renderingWidth}x{display.renderingHeight})" +
-                    (index + 1 != Settings.Monitor.Value && GameDrawsOn(Settings.Monitor.Value - 1)
-                        ? $" - monitor {Settings.Monitor.Value} shows the game's world view or map" : "") +
-                    (shared ? ", over the game's own view (no free monitor)" : ""));
+        Rig.Log.Info($"Pop-out screen open: windows float on the desktop, first on monitor {DefaultMonitor() + 1}.");
     }
 
     private void UpdateScreen(bool force)
     {
         ApplyScale(force);
-        ApplySeeThrough(force);
-        hint.Visibility = !shared && !seeThrough && host.Windows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        monitor.KeepOnTop(seeThrough && Settings.OnTop.Value);
-        if (GameMouse.OnDisplay(screenDisplay, out Vector3 p))
-            pointer = new Vector2(p.x, screenCamera.pixelHeight - p.y);
         if (mainView != null && !ReferenceEquals(root.DataContext, mainView.DataContext))
             root.DataContext = mainView.DataContext;
     }
 
+    /// <summary>Index (Windows' order, the game's first) of the monitor windows open on before they were moved.</summary>
+    private static int DefaultMonitor()
+    {
+        int count = Win32Window.WorkAreas().Count;
+        int wanted = Settings.Monitor.Value <= 0 ? 1 : Settings.Monitor.Value - 1;
+        return Mathf.Clamp(wanted, 0, count - 1);
+    }
+
     /// <summary>
-    /// The game scales its UI by the screen's height. Same here, by the short side, so a portrait monitor gets the size a
-    /// landscape one of that resolution would (by its long side the windows would come out huge).
+    /// The game scales its UI by the screen's height. Same here, by the short side of the monitor windows open on, so
+    /// a portrait monitor gets the size a landscape one of that resolution would (by its long side the windows would
+    /// come out huge).
     /// </summary>
     private void ApplyScale(bool force)
     {
-        int shortSide = Mathf.Max(1, Mathf.Min(screenCamera.pixelWidth, screenCamera.pixelHeight));
+        Native.RECT area = Win32Window.WorkAreas()[DefaultMonitor()];
+        int shortSide = Mathf.Max(1, Mathf.Min(area.Width, area.Height));
         float s = SmartWindows.HostArea.UiScale(shortSide) * Settings.Scale.Value;
         if (!force && Mathf.Abs(s - appliedScale) <= 0.001f)
             return;
         scale.ScaleX = s;
         scale.ScaleY = s;
+        board.Scale = s;
         appliedScale = s;
     }
 
-    /// <summary>
-    /// Sharing the monitor with the game's own map / world view: the windows are drawn over it. On a monitor of our own
-    /// made see-through, the backdrop only shows in the frame around each window; else it covers the monitor.
-    /// </summary>
-    private void ApplySeeThrough(bool force)
-    {
-        bool gameThere = GameDrawsOn(screenDisplay);
-        if (!gameThere && Settings.SeeThrough.Value)
-            monitor.Search(Display.displays[screenDisplay]);
-        bool see = !gameThere && Settings.SeeThrough.Value && monitor.Found;
-        if (!force && gameThere == shared && see == seeThrough)
-            return;
-        shared = gameThere;
-        seeThrough = see;
-        screenCamera.clearFlags = shared ? CameraClearFlags.Depth : CameraClearFlags.SolidColor;
-        if (shared)
-            backdrop.Background = null;
-        else if (seeThrough)
-            backdrop.SetResourceReference(Panel.BackgroundProperty, FrameBrushKey);
-        else
-            backdrop.Background = backdropBrush;
-        if (!seeThrough)
-            monitor.Unshape();
-    }
-
-    /// <summary>The game's second-monitor map or detached world view uses that display too.</summary>
-    private static bool GameDrawsOn(int index)
-    {
-        if (!Singleton<OptionsManager>.InstanceExists())
-            return false;
-        OptionsManager o = Singleton<OptionsManager>.Instance;
-        int mapDisplay = o.WorldViewMonitor > 0 ? o.WorldViewMonitor : o.SecondMonitorIndex;
-        bool map = (o.SecondMonitorEnabled || o.WorldViewMonitor > 0) && mapDisplay == index;
-        return map || o.WorldViewMonitor == index;
-    }
-
-    /// <summary>On the pop-out monitor (over one of our windows, when the game draws there too) the mouse belongs to the UI.</summary>
+    /// <summary>Over a floating window the mouse belongs to the UI, not to the map or the world under it.</summary>
     internal void ClaimMouse(MouseControlState state)
     {
-        if (screen == null)
+        if (board == null)
             return;
         try
         {
-            if (!GameMouse.OnDisplay(screenDisplay, out _) || (shared && !root.IsMouseOver))
-                return;
-            GameMouse.ClaimForUi(state);
+            if (board.Owns(Native.OwnWindowUnderCursor()))
+                GameMouse.ClaimForUi(state);
         }
         catch (Exception ex)
         {
@@ -650,7 +527,7 @@ internal sealed class PopOutScreen : RigHost
         {
             unitMenu?.Return();
             host?.Windows.Clear();
-            monitor?.Release();
+            board?.Clear();
         }
         catch (Exception ex)
         {
@@ -659,31 +536,19 @@ internal sealed class PopOutScreen : RigHost
         if (screen != null)
             Destroy(screen);
         unitMenu = null;
-        monitor = null;
-        seeThrough = false;
-        screenView = null;
-        items = null;
+        board = null;
         cutOut.Clear();
-        pressed = false;
         builtFor = null;
-        screenDisplay = -1;
         screen = null;
-        screenCamera = null;
         root = null;
         host = null;
-        backdrop = null;
-        hint = null;
         scale = null;
         appliedScale = 0f;
         WindowHostCommands.CloseWindowCommand.UpdateCanExecute();
     }
 
-    /// <summary>A window on the pop-out screen: part of the cut-out, and it snaps while dragged.</summary>
-    private void Track(GameWindow window)
-    {
-        cutOut.Track(window);
-        SmartWindows.SnapController.OnPopOutMonitor(window, cutOut.Windows, () => items);
-    }
+    /// <summary>A window on the pop-out screen gets a floating window of its own.</summary>
+    private void Track(GameWindow window) => cutOut.Track(window);
 
     /// <summary>
     /// Tooltips and context menus open in popups of their own, which may reach past the window: while open they are
@@ -702,7 +567,7 @@ internal sealed class PopOutScreen : RigHost
         }
         catch (Exception ex)
         {
-            Rig.Log.Warn($"Tooltips and context menus may be cut off at the window edge on the pop-out monitor: {ex.Message}");
+            Rig.Log.Warn($"Tooltips and context menus may be cut off at the edge of a popped-out window: {ex.Message}");
         }
     }
 
@@ -723,7 +588,7 @@ internal sealed class PopOutScreen : RigHost
         }
     }
 
-    /// <summary>A popup of the mod's own (settings, look menu) opened: on the pop-out monitor it is part of the cut-out.</summary>
+    /// <summary>A popup of the mod's own (settings, look menu) opened on the pop-out screen: its window shows it too.</summary>
     internal void PopupOpened(Popup popup, UIElement anchor)
     {
         if (popup != null && anchor != null && root != null && root.IsAncestorOf(anchor))
@@ -735,25 +600,6 @@ internal sealed class PopOutScreen : RigHost
     {
         if (e.Source is ComboBox box && SmartWindows.VisualSearch.First<Popup>(box, budget: 200) is Popup popup)
             cutOut.TrackOverlay(popup);
-    }
-
-    /// <summary>
-    /// A press on the screen released over another program (the pointer ran out of the cut-out faster than the
-    /// window followed, or onto another monitor) never reaches the screen, and the window would stick to the mouse.
-    /// </summary>
-    private void ReleaseLostClick()
-    {
-        if (!pressed || screenView == null || Native.LeftButtonHeld())
-        {
-            releasedFrames = 0;
-            return;
-        }
-        if (++releasedFrames < ReleaseAfterFrames)
-            return;
-        pressed = false;
-        releasedFrames = 0;
-        screenView.MouseButtonUp((int)pointer.x, (int)pointer.y, MouseButton.Left);
-        Rig.Log.Debug("Mouse button released outside the pop-out windows");
     }
 
     private static string Kind(object content) => content?.GetType().Name ?? "";

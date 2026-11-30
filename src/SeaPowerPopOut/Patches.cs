@@ -17,7 +17,7 @@ namespace SeaPowerPopOut;
 /// remembered as popped out open over there straight away.
 /// - <c>Window.OnInitialized</c> - runs on every window's Loaded: adds the pop-out / pop-in button to the title
 /// bar and puts popped-out windows where they were last time.
-/// - <c>MouseControlState.OnUpdate</c> - while the mouse is on the pop-out monitor it counts as "over the UI",
+/// - <c>MouseControlState.OnUpdate</c> - while the mouse is on the pop-out screen it counts as "over the UI",
 /// so a click there doesn't also select, deselect or order something in the world.
 /// - <c>NoesisView.MousePosition</c> - puts the pointer of views on other monitors where the mouse really is (see
 /// <see cref="PointerHooks"/>). Optional: if it's missing, everything else still runs.

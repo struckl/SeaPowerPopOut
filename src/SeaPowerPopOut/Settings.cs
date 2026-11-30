@@ -12,12 +12,12 @@ internal static class Settings
     public static ConfigEntry<int> Monitor;
     public static ConfigEntry<float> Scale;
     public static ConfigEntry<bool> UnlimitedSize;
-    public static ConfigEntry<bool> SeeThrough;
     public static ConfigEntry<bool> OnTop;
     public static ConfigEntry<bool> Snap;
 
     public static ConfigEntry<string> PoppedWindows;
     public static ConfigEntry<string> WindowPlacement;
+    public static ConfigEntry<string> ScreenPlaces;
 
     public static ConfigEntry<bool> WideCorners;
 
@@ -25,33 +25,29 @@ internal static class Settings
     public static void Bind(ConfigFile file)
     {
         Monitor = file.Bind("2. Pop-out screen", "Monitor", 0,
-            new ConfigDescription("Monitor the windows pop out to. 0 = automatic: the first monitor the game doesn't " +
-                                  "use itself. 2 = the next monitor after the game's, 3 the one after - " +
-                                  "BepInEx/LogOutput.log lists them with their resolutions once the main menu is up. " +
-                                  "A monitor that shows the game's world view or second-screen map is skipped for " +
-                                  "the next free one. The monitor is taken over by the game the first time a window " +
-                                  "pops out and stays so until the game closes.",
+            new ConfigDescription("Monitor a popped-out window first opens on (after that it stays where you put it). " +
+                                  "0 = automatic: the first monitor the game doesn't use, else the game's. 1 = the game's " +
+                                  "monitor, 2 = the next one, 3 the one after, in Windows' order.",
                                   new AcceptableValueRange<int>(0, 8)));
         Scale = file.Bind("2. Pop-out screen", "UI scale", 1.0f,
-            new ConfigDescription("Size of the windows on the pop-out monitor relative to the game's own UI scale " +
-                                  "(which already adapts to that monitor's resolution).",
+            new ConfigDescription("Size of the popped-out windows relative to the game's own UI scale (which already " +
+                                  "adapts to the size of the monitor they first open on).",
                                   new AcceptableValueRange<float>(0.5f, 3f)));
         UnlimitedSize = file.Bind("2. Pop-out screen", "Unlimited window size", true,
-            "On the pop-out monitor a window can be resized beyond the game's maximum size, up to the whole monitor.");
-        SeeThrough = file.Bind("2. Pop-out screen", "See-through", true,
-            "Only the popped-out windows show on the pop-out monitor; around them the desktop and other programs " +
-            "show through and take the clicks. Off = the whole monitor turns dark while windows are popped out.");
+            "A popped-out window can be resized beyond the game's maximum size.");
         OnTop = file.Bind("2. Pop-out screen", "Always on top", true,
-            "While you're in the game, the popped-out windows stay above other programs on that monitor. " +
+            "While you're in the game, the popped-out windows stay above other programs. " +
             "Switch to another program and they become normal windows again.");
         Snap = file.Bind("2. Pop-out screen", "Snap windows", true,
-            "Dragged windows on the pop-out monitor snap to each other's edges and to the monitor's edges. Hold Shift to move freely.");
+            "Dragged popped-out windows snap to each other's edges and to the monitor's edges. Hold Shift to move freely.");
 
         PoppedWindows = file.Bind("3. Remembered layout", "Popped-out windows", "",
-            "Windows that open on the pop-out monitor (written by the mod when you use the pop-out button). " +
+            "Windows that open on the pop-out screen (written by the mod when you use the pop-out button). " +
             "Clear it to bring every window back to the main screen.");
         WindowPlacement = file.Bind("3. Remembered layout", "Window placement", "",
-            "Where each window sits on the pop-out monitor: Name=x,y,width,height (written by the mod).");
+            "Size of each popped-out window: Name=x,y,width,height, x and y unused (written by the mod).");
+        ScreenPlaces = file.Bind("3. Remembered layout", "Window places on the desktop", "",
+            "Where each popped-out window sits on the desktop, in pixels: Name=x,y (written by the mod).");
 
         WideCorners = file.Bind("4. All windows", "Wide resize corners", true,
             "The last bit of every window edge resizes diagonally (both sides at once), not just the tiny square " +

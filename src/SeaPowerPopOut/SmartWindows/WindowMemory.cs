@@ -7,7 +7,7 @@ namespace SeaPowerPopOut.SmartWindows;
 
 /// <summary>
 /// Remembers the position and size of the windows named in the settings and puts them back when they open again.
-/// Several windows of one kind open shifted, so they don't cover each other. Windows on the pop-out monitor are
+/// Several windows of one kind open shifted, so they don't cover each other. Windows on the pop-out screen are
 /// left to <see cref="Layout"/>.
 /// </summary>
 internal static class WindowMemory

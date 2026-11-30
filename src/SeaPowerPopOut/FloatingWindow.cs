@@ -1,0 +1,247 @@
+using System;
+using Noesis;
+using UnityEngine;
+using GameWindow = SeapowerUI.Window;
+
+namespace SeaPowerPopOut;
+
+/// <summary>
+/// One popped-out game window as a window of its own on the desktop. The game draws it into the pop-out picture
+/// (see <see cref="FloatingBoard"/>); this window shows its part of that picture and hands the mouse back to the game's
+/// UI, translated into the picture's pixels. Moving and resizing are done here, the Windows way, so a window goes
+/// anywhere: across monitors, over the game, half off a screen.
+/// </summary>
+internal sealed class FloatingWindow
+{
+    private const int EdgePixels = 8;             // the resize band along the window's border
+    private const int FarAway = -100000;          // a pointer position outside everything (hover ends)
+
+    private enum Mode { None, Drag, Resize }
+
+    private readonly FloatingBoard board;
+    public readonly GameWindow Window;
+    public readonly string Kind;
+    public IntPtr Handle { get; private set; }
+
+    /// <summary>Where the game window's top left corner (with its resize frame) is on the desktop.</summary>
+    public Vector2Int Place;
+    /// <summary>The game window (with its frame) in the picture's pixels, this frame.</summary>
+    public UnityEngine.Rect WindowRect;
+    /// <summary>The part of the picture this window shows: the game window and its open menus.</summary>
+    public UnityEngine.Rect Shown;
+    public bool ReadbackPending;
+    public bool Dirty = true;
+
+    private bool leaveWatched;
+    private Mode mode;
+    private int edges;                            // 1 left, 2 right, 4 top, 8 bottom
+    private Native.POINT startCursor;
+    private Vector2Int startPlace;
+    private Vector2 startSize;
+
+    public FloatingWindow(FloatingBoard board, GameWindow window, string kind, Vector2Int place)
+    {
+        this.board = board;
+        Window = window;
+        Kind = kind;
+        Place = place;
+        Handle = Win32Window.Create("R.A.T.S. Pop-Out Windows", OnMessage);
+    }
+
+    public bool Alive => Handle != IntPtr.Zero;
+
+    public void Destroy()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        if (mode != Mode.None)
+            Win32Window.Release();
+        Win32Window.Destroy(Handle);
+        Handle = IntPtr.Zero;
+    }
+
+    /// <summary>Desktop position of a point of the picture, as this window places it.</summary>
+    public Vector2Int ToDesktop(Vector2 picture) =>
+        new Vector2Int(Place.x + Mathf.RoundToInt(picture.x - WindowRect.xMin), Place.y + Mathf.RoundToInt(picture.y - WindowRect.yMin));
+
+    private IntPtr OnMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        switch (msg)
+        {
+            case Win32Window.WM_MOUSEACTIVATE:
+                return new IntPtr(Win32Window.MA_NOACTIVATE);   // the game keeps the keyboard
+            case Win32Window.WM_SETCURSOR:
+                Win32Window.ShowCursor(CursorFor(EdgesAt(ToPicture(LocalCursor()))));
+                return new IntPtr(1);
+            case Win32Window.WM_MOUSEMOVE:
+                MouseMoved(Win32Window.PointOf(lParam));
+                return IntPtr.Zero;
+            case Win32Window.WM_MOUSEWHEEL:
+                Wheel(Win32Window.PointOf(lParam), Win32Window.WheelDelta(wParam));
+                return IntPtr.Zero;
+            case Win32Window.WM_MOUSELEAVE:
+                leaveWatched = false;
+                if (mode == Mode.None)
+                    board.View?.MouseMove(FarAway, FarAway);
+                return IntPtr.Zero;
+            case Win32Window.WM_CAPTURECHANGED:
+                EndMode();
+                return IntPtr.Zero;
+        }
+        return OnButton(msg, Win32Window.PointOf(lParam)) ? IntPtr.Zero : Win32Window.DefWindowProc(hwnd, msg, wParam, lParam);
+    }
+
+    private bool OnButton(uint msg, Native.POINT local)
+    {
+        switch (msg)
+        {
+            case Win32Window.WM_LBUTTONDOWN: LeftDown(local); return true;
+            case Win32Window.WM_LBUTTONUP: LeftUp(local); return true;
+            case Win32Window.WM_LBUTTONDBLCLK: Button(local, MouseButton.Left, down: true, twice: true); return true;
+            case Win32Window.WM_RBUTTONDOWN: Button(local, MouseButton.Right, down: true, twice: false); return true;
+            case Win32Window.WM_RBUTTONUP: Button(local, MouseButton.Right, down: false, twice: false); return true;
+            case Win32Window.WM_MBUTTONDOWN: Button(local, MouseButton.Middle, down: true, twice: false); return true;
+            case Win32Window.WM_MBUTTONUP: Button(local, MouseButton.Middle, down: false, twice: false); return true;
+            default: return false;
+        }
+    }
+
+    private Native.POINT LocalCursor()
+    {
+        Native.POINT p = Win32Window.Cursor();
+        Vector2Int origin = ToDesktop(Shown.min);
+        return new Native.POINT { X = p.X - origin.x, Y = p.Y - origin.y };
+    }
+
+    private Vector2 ToPicture(Native.POINT local) => new Vector2(Shown.xMin + local.X, Shown.yMin + local.Y);
+
+    private void MouseMoved(Native.POINT local)
+    {
+        if (!leaveWatched)
+        {
+            Win32Window.WatchLeave(Handle);
+            leaveWatched = true;
+        }
+        if (mode == Mode.Drag)
+            DragTo(Win32Window.Cursor());
+        else if (mode == Mode.Resize)
+            ResizeTo(Win32Window.Cursor());
+        else
+        {
+            Vector2 p = ToPicture(local);
+            board.View?.MouseMove((int)p.x, (int)p.y);
+        }
+    }
+
+    private void LeftDown(Native.POINT local)
+    {
+        Win32Window.Capture(Handle);
+        board.Clicked();
+        Vector2 p = ToPicture(local);
+        edges = EdgesAt(p);
+        if (edges != 0)
+            Begin(Mode.Resize);
+        else if (board.OverHeader(Window, p))
+            Begin(Mode.Drag);
+        else
+            board.View?.MouseButtonDown((int)p.x, (int)p.y, MouseButton.Left);
+    }
+
+    private void LeftUp(Native.POINT local)
+    {
+        if (mode != Mode.None)
+        {
+            Win32Window.Release();                // WM_CAPTURECHANGED ends the move or resize
+            return;
+        }
+        Win32Window.Release();
+        Vector2 p = ToPicture(local);
+        board.View?.MouseButtonUp((int)p.x, (int)p.y, MouseButton.Left);
+    }
+
+    private void Button(Native.POINT local, MouseButton button, bool down, bool twice)
+    {
+        Vector2 p = ToPicture(local);
+        if (twice)
+            board.View?.MouseDoubleClick((int)p.x, (int)p.y, button);
+        else if (down)
+        {
+            Win32Window.Capture(Handle);
+            board.Clicked();
+            board.View?.MouseButtonDown((int)p.x, (int)p.y, button);
+        }
+        else
+        {
+            Win32Window.Release();
+            board.View?.MouseButtonUp((int)p.x, (int)p.y, button);
+        }
+    }
+
+    private void Wheel(Native.POINT desktop, short delta)
+    {
+        Vector2Int origin = ToDesktop(Shown.min);
+        Vector2 p = ToPicture(new Native.POINT { X = desktop.X - origin.x, Y = desktop.Y - origin.y });
+        board.View?.MouseWheel((int)p.x, (int)p.y, delta);
+    }
+
+    private void Begin(Mode next)
+    {
+        mode = next;
+        startCursor = Win32Window.Cursor();
+        startPlace = Place;
+        startSize = WindowRect.size;
+    }
+
+    private void EndMode()
+    {
+        if (mode == Mode.None)
+            return;
+        mode = Mode.None;
+        edges = 0;
+        board.Remember(this);
+    }
+
+    private void DragTo(Native.POINT cursor)
+    {
+        var wanted = new Vector2Int(startPlace.x + cursor.X - startCursor.X, startPlace.y + cursor.Y - startCursor.Y);
+        Place = board.Snap(this, wanted, cursor);
+        Vector2Int at = ToDesktop(Shown.min);
+        Win32Window.MoveTo(Handle, at.x, at.y);
+    }
+
+    private void ResizeTo(Native.POINT cursor)
+    {
+        float dx = cursor.X - startCursor.X, dy = cursor.Y - startCursor.Y;
+        float w = startSize.x + ((edges & 1) != 0 ? -dx : (edges & 2) != 0 ? dx : 0f);
+        float h = startSize.y + ((edges & 4) != 0 ? -dy : (edges & 8) != 0 ? dy : 0f);
+        Vector2 size = board.Resize(this, new Vector2(w, h));
+        Place = new Vector2Int(
+            (edges & 1) != 0 ? startPlace.x + Mathf.RoundToInt(startSize.x - size.x) : startPlace.x,
+            (edges & 4) != 0 ? startPlace.y + Mathf.RoundToInt(startSize.y - size.y) : startPlace.y);
+    }
+
+    /// <summary>Which edges of the game window (with its frame) a point of the picture is on.</summary>
+    private int EdgesAt(Vector2 p)
+    {
+        if (mode == Mode.Resize)
+            return edges;
+        UnityEngine.Rect r = WindowRect;
+        if (Window.Maximized || p.x < r.xMin - 1f || p.x > r.xMax + 1f || p.y < r.yMin - 1f || p.y > r.yMax + 1f)
+            return 0;
+        int e = 0;
+        if (p.x < r.xMin + EdgePixels) e |= 1;
+        else if (p.x > r.xMax - EdgePixels) e |= 2;
+        if (p.y < r.yMin + EdgePixels) e |= 4;
+        else if (p.y > r.yMax - EdgePixels) e |= 8;
+        return e;
+    }
+
+    private static int CursorFor(int e) => e switch
+    {
+        1 or 2 => Win32Window.IDC_SIZEWE,
+        4 or 8 => Win32Window.IDC_SIZENS,
+        5 or 10 => Win32Window.IDC_SIZENWSE,
+        6 or 9 => Win32Window.IDC_SIZENESW,
+        _ => Win32Window.IDC_ARROW,
+    };
+}

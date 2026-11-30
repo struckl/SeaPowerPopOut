@@ -26,7 +26,7 @@ internal static class PopupFrame
 
     /// <summary>
     /// Opens <paramref name="popup"/> beside <paramref name="anchor"/>. Noesis only shows a popup that is part of the
-    /// visual tree, so it lives in the anchor's panel while it is open. On the pop-out monitor it must also be part of the
+    /// visual tree, so it lives in the anchor's panel while it is open. On the pop-out screen it must also be part of the
     /// see-through cut-out, or it is cut off. False when the anchor has no panel to hold it.
     /// </summary>
     public static bool Show(Popup popup, UIElement anchor, Action closed = null)

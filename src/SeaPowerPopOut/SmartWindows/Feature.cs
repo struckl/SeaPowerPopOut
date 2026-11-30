@@ -32,7 +32,7 @@ internal sealed class Feature
     /// <summary>A game window finished loading on the main screen.</summary>
     public Action<GameWindow> WindowLoaded { get; set; }
 
-    /// <summary>A game window finished loading on the pop-out monitor.</summary>
+    /// <summary>A game window finished loading on the pop-out screen.</summary>
     public Action<GameWindow> PoppedWindowLoaded { get; set; }
 
     public Action Update { get; set; }

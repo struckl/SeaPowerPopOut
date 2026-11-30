@@ -90,7 +90,7 @@ internal static class TitleMenu
     /// <summary>
     /// A window of the game or of one of our mods. Other authors' windows keep their title bar as their author made it: one of
     /// them (Acoustic ID) has its own menu there, so a click on our button opened theirs (board post #1), and a window built
-    /// from another mod's resources may not draw on the pop-out monitor at all.
+    /// from another mod's resources may not draw on the pop-out screen at all.
     /// </summary>
     private static bool Ours(GameWindow window)
     {

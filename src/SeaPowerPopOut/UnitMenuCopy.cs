@@ -1,5 +1,4 @@
 using SeapowerUI;
-using UnityEngine;
 using ContextMenu = Noesis.ContextMenu;
 
 namespace SeaPowerPopOut;
@@ -8,8 +7,8 @@ namespace SeaPowerPopOut;
 /// The game opens its unit menu (right-click on a unit in the formation manager) from the context menu of a canvas of
 /// the main game view, <c>MainGameView.ContextMenuCanvas</c> - so on the main screen, wherever the click was. The
 /// pop-out screen gets a copy of that menu, on a canvas in the scaled layer of the windows so it comes out at their size.
-/// <para>The Smart Windows unit panel menu opens the same game menu through the same canvas: a right click on the pop-out
-/// monitor lends the canvas only until the next frame, so the two never meet.</para>
+/// <para>The Smart Windows unit panel menu opens the same game menu through the same canvas: a right click on a popped-out
+/// window lends the canvas only until the next frame, so the two never meet.</para>
 /// </summary>
 internal sealed class UnitMenuCopy
 {
@@ -22,7 +21,7 @@ internal sealed class UnitMenuCopy
         this.homeCanvas = homeCanvas;
         this.homeMenu = homeMenu;
         this.menuCanvas = menuCanvas;
-        // Its place is the mouse; the target only makes it part of this screen (scale, see-through cut-out).
+        // Its place is the mouse; the target only makes it part of this screen (scale, its floating window).
         menu = new ContextMenu { ItemContainerStyle = homeMenu.ItemContainerStyle, PlacementTarget = menuCanvas };
         foreach (object key in homeMenu.Resources.Keys)   // the templates of its entries
             menu.Resources[key] = homeMenu.Resources[key];
@@ -39,7 +38,7 @@ internal sealed class UnitMenuCopy
         ContextMenu homeMenu = homeCanvas?.ContextMenu;
         if (homeMenu == null || menuCanvas == null)
         {
-            Rig.Log.Warn("The game's unit menu wasn't found - right-clicking a unit on the pop-out monitor opens it on the main screen.");
+            Rig.Log.Warn("The game's unit menu wasn't found - right-clicking a unit on the pop-out screen opens it on the main screen.");
             return null;
         }
         return new UnitMenuCopy(homeCanvas, homeMenu, menuCanvas);
@@ -68,14 +67,12 @@ internal sealed class UnitMenuCopy
     }
 
     /// <summary>
-    /// A click reaches only the view of the monitor it was on, so the unit menu open on the other screen would stay
-    /// open. Closes it, as a click anywhere beside the menu does on one screen.
+    /// A click reaches only the window it was on, so the unit menu open on the other screen would stay open. Closes
+    /// it, as a click anywhere beside the menu does on one screen.
     /// </summary>
-    public void CloseElsewhere(int screenDisplay)
+    public void CloseOnClick(bool onFloating)
     {
-        if (!(Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1) || Input.GetMouseButtonDown(2)))
-            return;
-        ContextMenu other = GameMouse.OnDisplay(screenDisplay, out _) ? homeMenu : menu;
+        ContextMenu other = onFloating ? homeMenu : menu;
         if (other.IsOpen)
             other.IsOpen = false;
     }

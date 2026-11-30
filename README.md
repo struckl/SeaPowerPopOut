@@ -1,6 +1,6 @@
 # Sea Power: R.A.T.S. Pop-Out Windows
 
-Puts the game's windows on a second monitor, and adds window handling on the main screen: remembered places, snapping, a better Unit Reference.
+Pops the game's windows out into windows of their own that move freely over every monitor, and adds window handling on the main screen: remembered places, snapping, a better Unit Reference.
 
 | | |
 | --- | --- |
@@ -17,9 +17,9 @@ Puts the game's windows on a second monitor, and adds window handling on the mai
 
 ## Features
 
-- A pop-out mark in the title bar sends a window to the second monitor; it floats there and the desktop shows around it.
+- A pop-out mark in the title bar turns a game window into a window of its own: drag it anywhere, across monitors or over the game, like any Windows window.
 - Works for the formation manager, message log, camera controls, unit status, sensor and doctrine windows.
-- Windows snap to each other and to the monitor edges (Shift moves one freely) and resize beyond the game's maximum.
+- Popped-out windows snap to each other and to the monitor edges (Shift moves one freely) and resize at their edges, beyond the game's maximum.
 - Popped-out windows come back in the same place in the next mission.
 - Wide resize corners on every window, on both screens.
 - Remembered window positions, sizes and maximized state; a thin frame, double-click to maximize, a gear settings panel in nine languages.
@@ -36,8 +36,7 @@ Full detail: [docs/features.md](docs/features.md).
 1. Install Keel, the mod loader: subscribe, switch it on in the Mods menu, copy its one stub file once.
 2. Subscribe to [R.A.T.S. Pop-Out Windows](https://steamcommunity.com/sharedfiles/filedetails/?id=3826396311) on the Workshop; its required item [R.A.T.S. Rigging](https://steamcommunity.com/sharedfiles/filedetails/?id=3843688859) comes with it.
 3. Already have Pop-Out? Nothing to do: a copy of Rigging is built into the mod for now, and a notice on the main menu offers the Rigging item.
-4. Connect the second monitor before you start the game.
-5. In a mission, click the pop-out mark left of the X in a window's title bar and choose "Pop out to monitor".
+4. In a mission, click the pop-out mark left of the X in a window's title bar and choose "Pop out into a window of its own".
 
 Manual install: put `SeaPowerPopOut.dll` and `_info.ini` into `<Sea Power>\Sea Power_Data\StreamingAssets\SeaPowerPopOut\`.
 
@@ -47,8 +46,7 @@ Manual install: put `SeaPowerPopOut.dll` and `_info.ini` into `<Sea Power>\Sea P
 | --- | --- | --- |
 | 1. General > Enable mod | on | master switch for the whole mod |
 | 1. General > Enable window memory | on | master switch for every Smart Windows feature (needs a restart) |
-| 2. Pop-out screen > Monitor | 0 | 0 = first monitor the game does not use; 2, 3 = the next ones |
-| 2. Pop-out screen > See-through | on | only the windows show; off = the whole monitor turns dark |
+| 2. Pop-out screen > Monitor | 0 | where a window first opens: 0 = first monitor the game does not use; 1 = the game's; 2, 3 = the next ones |
 | 2. Pop-out screen > Always on top | on | windows stay above other programs while you are in the game |
 | 2. Pop-out screen > UI scale | 1.0 | size of the windows there |
 | 3. Remembered layout > Popped-out windows | empty | clear it to bring every window back |
@@ -59,7 +57,8 @@ Manual install: put `SeaPowerPopOut.dll` and `_info.ini` into `<Sea Power>\Sea P
 
 ## Needs to know
 
-- Needs a second monitor for the pop-out part; the Smart Windows features work without one.
+- Works with one monitor too: popped-out windows then float over the game.
+- Text fields in popped-out windows get no typing yet: the keyboard stays with the game.
 - Exclusive fullscreen with a second monitor can freeze the world view: use borderless windowed (Options > Graphics).
 - No game files are changed. Uninstall by unsubscribing or deleting the folder.
 

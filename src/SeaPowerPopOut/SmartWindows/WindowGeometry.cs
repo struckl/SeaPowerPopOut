@@ -73,7 +73,7 @@ internal static class WindowGeometry
     }
 
     /// <summary>
-    /// The pop-out monitor's rule: snaps a window (by position only) to the edges of the area and to the windows beside
+    /// The pop-out screen's rule: snaps a window (by position only) to the edges of the area and to the windows beside
     /// or above / below it, with its gap (one resize frame) between them and its other edges in line with theirs. Each
     /// axis takes the nearest target closer than the distance.
     /// </summary>

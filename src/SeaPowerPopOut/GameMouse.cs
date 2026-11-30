@@ -27,11 +27,4 @@ internal static class GameMouse
         if (Singleton<CameraManager>.InstanceExists())
             Singleton<CameraManager>.Instance.setMouseInteractionFlag(false);
     }
-
-    /// <summary>The mouse is on Unity display <paramref name="display"/> now; <paramref name="position"/> is where, in its pixels from the bottom.</summary>
-    public static bool OnDisplay(int display, out Vector3 position)
-    {
-        position = Display.RelativeMouseAt(Input.mousePosition);
-        return position != Vector3.zero && (int)position.z == display;
-    }
 }

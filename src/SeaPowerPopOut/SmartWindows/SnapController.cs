@@ -25,9 +25,6 @@ internal sealed class SnapController
     };
 
     private const float Epsilon = 0.5f;
-    private const float PopOutDistance = 6f;      // window units
-
-    private static readonly ConditionalWeakTable<GameWindow, object> PoppedHooked = new ConditionalWeakTable<GameWindow, object>();
 
     private readonly GameWindow window;
     private WinRect last;
@@ -42,44 +39,6 @@ internal sealed class SnapController
     }
 
     private static bool Suspended => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-
-    /// <summary>
-    /// A window on the pop-out monitor: it snaps while dragged by its title bar, to the edges of the area and to the
-    /// other windows there.
-    /// </summary>
-    public static void OnPopOutMonitor(GameWindow window, IReadOnlyList<GameWindow> windows, Func<FrameworkElement> area)
-    {
-        if (window.HeaderThumb == null || PoppedHooked.TryGetValue(window, out _))
-            return;
-        PoppedHooked.Add(window, new object());
-        // Runs after the game's own handler, which has just moved the window with the mouse.
-        window.HeaderThumb.DragDelta += (sender, args) => SnapPopped(window, windows, area());
-    }
-
-    /// <summary>
-    /// The game's drag handler has just set the unsnapped position (the header thumb measures the mouse from where it was
-    /// grabbed), so a snap never accumulates.
-    /// </summary>
-    private static void SnapPopped(GameWindow window, IReadOnlyList<GameWindow> windows, FrameworkElement area)
-    {
-        if (!Settings.Snap.Value || area == null || window.Maximized || Suspended)
-            return;
-        var now = new WinRect(window.X, window.Y, window.ActualWidth, window.ActualHeight);
-        if (now.W <= 0f || now.H <= 0f)
-            return;
-        var others = new List<(WinRect, float)>();
-        foreach (GameWindow other in windows)
-        {
-            if (!ReferenceEquals(other, window) && other.Visibility == Visibility.Visible)
-                others.Add((new WinRect(other.X, other.Y, other.ActualWidth, other.ActualHeight),
-                    Math.Max(window.ResizeHandleWidth, other.ResizeHandleWidth)));
-        }
-        WinRect snapped = WindowGeometry.SnapApart(now, others, new WinRect(0f, 0f, area.ActualWidth, area.ActualHeight), PopOutDistance);
-        if (snapped.X != now.X)
-            window.X = snapped.X;
-        if (snapped.Y != now.Y)
-            window.Y = snapped.Y;
-    }
 
     private void Changed()
     {

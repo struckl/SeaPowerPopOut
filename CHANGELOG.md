@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- New: a popped-out window is a window of its own on the desktop. Drag it anywhere: across two monitors, onto the game's monitor, half off a screen. Resize it at its edges.
+- New: works with one monitor too; popped-out windows then float over the game.
+- Changed: the pop-out screen no longer takes over a whole monitor; the setting See-through is gone (always so now).
+- Changed: places are remembered per window on the desktop (new config line "Window places on the desktop"); old places on the pop-out monitor are not carried over.
+- Known gap: typing into a text field of a popped-out window does not work yet.
+- Not run in the game yet.
+
 ## 1.4.1 - 2026-11-22 - shorter R.A.T.S. Rigging notice
 
 - Changed: the built-in copy of R.A.T.S. Rigging is 1.0.1. Its notice about the Workshop item is one sentence and three bullets, and says what Rigging is: just a code library.
