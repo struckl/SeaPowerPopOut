@@ -20,7 +20,7 @@ internal sealed class FloatingBoard
     private const int TextureStep = 256;          // the picture grows in steps, not at every resize
     private const int MaxTexture = 16384;
     private const int Cascade = 40;               // pixels between windows opening at the default place
-    private const float SnapPixels = 12f;
+    private const float SnapPixels = 24f;          // desktop pixels
     private const float TopmostCheckInterval = 0.5f;
 
     private readonly List<FloatingWindow> windows = new List<FloatingWindow>();
@@ -120,23 +120,82 @@ internal sealed class FloatingBoard
         return false;
     }
 
-    /// <summary>A dragged window's place, snapped to the monitor's edges and the other windows unless Shift is held.</summary>
+    /// <summary>
+    /// A dragged window's place: snapped to every monitor's edges and to the other windows (unless Shift is held), and
+    /// never out into empty space. The snap works from where the mouse wants the window, so dragging on past a monitor
+    /// edge lets go of it and the window crosses onto the next monitor.
+    /// </summary>
     internal Vector2Int Snap(FloatingWindow moving, Vector2Int wanted, Native.POINT cursor)
     {
-        if (!Settings.Snap.Value || Win32Window.ShiftHeld())
-            return wanted;
-        Native.RECT area = Win32Window.WorkAreaAt(cursor);
-        var others = new List<(SmartWindows.WinRect, float)>();
+        List<Native.RECT> areas = Win32Window.WorkAreas();
+        var r = new UnityEngine.Rect(wanted.x, wanted.y, moving.WindowRect.width, moving.WindowRect.height);
+        if (Settings.Snap.Value && !Win32Window.ShiftHeld())
+            r.position = new Vector2(SnapAxis(r, areas, moving, horizontal: true), SnapAxis(r, areas, moving, horizontal: false));
+        if (!Covered(r, areas))
+            r.position = Inside(r, Win32Window.WorkAreaAt(cursor));
+        return new Vector2Int(Mathf.RoundToInt(r.x), Mathf.RoundToInt(r.y));
+    }
+
+    /// <summary>The nearest snap target on one axis: monitor edges from inside, other windows' edges from outside and in line.</summary>
+    private float SnapAxis(UnityEngine.Rect r, List<Native.RECT> areas, FloatingWindow moving, bool horizontal)
+    {
+        float size = horizontal ? r.width : r.height;
+        var nearest = new SmartWindows.WindowGeometry.Nearest(horizontal ? r.x : r.y, SnapPixels);
+        foreach (Native.RECT a in areas)
+        {
+            // Only the edges of a monitor the window lies beside on the other axis.
+            if (!Overlaps(r, new UnityEngine.Rect(a.Left, a.Top, a.Width, a.Height), !horizontal, 0f))
+                continue;
+            nearest.Try(horizontal ? a.Left : a.Top);
+            nearest.Try((horizontal ? a.Right : a.Bottom) - size);
+        }
         foreach (FloatingWindow w in windows)
         {
-            if (w != moving && w.Alive)
-                others.Add((new SmartWindows.WinRect(w.Place.x, w.Place.y, w.WindowRect.width, w.WindowRect.height), 0f));
+            if (w == moving || !w.Alive)
+                continue;
+            var o = new UnityEngine.Rect(w.Place.x, w.Place.y, w.WindowRect.width, w.WindowRect.height);
+            if (!Overlaps(r, o, !horizontal, SnapPixels))
+                continue;
+            float min = horizontal ? o.xMin : o.yMin, max = horizontal ? o.xMax : o.yMax;
+            nearest.Try(max);
+            nearest.Try(min - size);
+            nearest.Try(min);
+            nearest.Try(max - size);
         }
-        SmartWindows.WinRect r = SmartWindows.WindowGeometry.SnapApart(
-            new SmartWindows.WinRect(wanted.x, wanted.y, moving.WindowRect.width, moving.WindowRect.height), others,
-            new SmartWindows.WinRect(area.Left, area.Top, area.Width, area.Height), SnapPixels);
-        return new Vector2Int(Mathf.RoundToInt(r.X), Mathf.RoundToInt(r.Y));
+        return nearest.Best;
     }
+
+    /// <summary>The two boxes overlap (within <paramref name="reach"/>) along one axis.</summary>
+    private static bool Overlaps(UnityEngine.Rect a, UnityEngine.Rect b, bool horizontal, float reach) =>
+        horizontal ? a.xMin < b.xMax + reach && a.xMax > b.xMin - reach : a.yMin < b.yMax + reach && a.yMax > b.yMin - reach;
+
+    /// <summary>Every point along the window's border lies on some monitor: no part hangs out into empty space.</summary>
+    private static bool Covered(UnityEngine.Rect r, List<Native.RECT> areas)
+    {
+        const float Step = 32f;
+        int nx = Mathf.Max(1, Mathf.CeilToInt(r.width / Step)), ny = Mathf.Max(1, Mathf.CeilToInt(r.height / Step));
+        for (int i = 0; i <= nx; i++)
+        {
+            float x = Mathf.Lerp(r.xMin, r.xMax - 1f, i / (float)nx);
+            if (!OnSome(x, r.yMin, areas) || !OnSome(x, r.yMax - 1f, areas))
+                return false;
+        }
+        for (int i = 0; i <= ny; i++)
+        {
+            float y = Mathf.Lerp(r.yMin, r.yMax - 1f, i / (float)ny);
+            if (!OnSome(r.xMin, y, areas) || !OnSome(r.xMax - 1f, y, areas))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool OnSome(float x, float y, List<Native.RECT> areas) =>
+        areas.Exists(a => x >= a.Left && x < a.Right && y >= a.Top && y < a.Bottom);
+
+    /// <summary>The window pushed inside one monitor (its top left corner, when it is bigger than the monitor).</summary>
+    private static Vector2 Inside(UnityEngine.Rect r, Native.RECT a) => new Vector2(
+        Mathf.Max(a.Left, Mathf.Min(r.x, a.Right - r.width)),
+        Mathf.Max(a.Top, Mathf.Min(r.y, a.Bottom - r.height)));
 
     /// <summary>Sets a resized window's size (frame included, pixels); returns the size it can take.</summary>
     internal Vector2 Resize(FloatingWindow w, Vector2 wanted)
