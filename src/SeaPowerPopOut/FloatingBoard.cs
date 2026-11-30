@@ -136,18 +136,53 @@ internal sealed class FloatingBoard
         return new Vector2Int(Mathf.RoundToInt(r.x), Mathf.RoundToInt(r.y));
     }
 
-    /// <summary>The nearest snap target on one axis: monitor edges from inside, other windows' edges from outside and in line.</summary>
+    /// <summary>
+    /// The window's position on one axis with whichever of its two edges is nearer to a snap target snapped
+    /// (<see cref="SnapEdge"/>: monitor edges, other windows' edges).
+    /// </summary>
     private float SnapAxis(UnityEngine.Rect r, List<Native.RECT> areas, FloatingWindow moving, bool horizontal)
     {
-        float size = horizontal ? r.width : r.height;
-        var nearest = new SmartWindows.WindowGeometry.Nearest(horizontal ? r.x : r.y, SnapPixels);
+        float lo = horizontal ? r.xMin : r.yMin, hi = horizontal ? r.xMax : r.yMax;
+        float dLo = SnapEdge(lo, r, areas, moving, horizontal) - lo;
+        float dHi = SnapEdge(hi, r, areas, moving, horizontal) - hi;
+        float d = dLo == 0f ? dHi : dHi == 0f ? dLo : Mathf.Abs(dLo) <= Mathf.Abs(dHi) ? dLo : dHi;
+        return lo + d;
+    }
+
+    /// <summary>
+    /// A resized window's box (desktop pixels): each dragged edge snaps to monitor edges and to the other windows'
+    /// edges (unless Shift is held), and never reaches out into empty space.
+    /// </summary>
+    internal UnityEngine.Rect SnapResize(FloatingWindow moving, UnityEngine.Rect r, int edges, Native.POINT cursor)
+    {
+        List<Native.RECT> areas = Win32Window.WorkAreas();
+        if (Settings.Snap.Value && !Win32Window.ShiftHeld())
+        {
+            if ((edges & 1) != 0) r.xMin = SnapEdge(r.xMin, r, areas, moving, horizontal: true);
+            if ((edges & 2) != 0) r.xMax = SnapEdge(r.xMax, r, areas, moving, horizontal: true);
+            if ((edges & 4) != 0) r.yMin = SnapEdge(r.yMin, r, areas, moving, horizontal: false);
+            if ((edges & 8) != 0) r.yMax = SnapEdge(r.yMax, r, areas, moving, horizontal: false);
+        }
+        if (Covered(r, areas))
+            return r;
+        Native.RECT a = Win32Window.WorkAreaAt(cursor);
+        if ((edges & 1) != 0) r.xMin = Mathf.Max(r.xMin, a.Left);
+        if ((edges & 2) != 0) r.xMax = Mathf.Min(r.xMax, a.Right);
+        if ((edges & 4) != 0) r.yMin = Mathf.Max(r.yMin, a.Top);
+        if ((edges & 8) != 0) r.yMax = Mathf.Min(r.yMax, a.Bottom);
+        return r;
+    }
+
+    /// <summary>The nearest target for one dragged edge: a monitor edge or another window's edge beside it.</summary>
+    private float SnapEdge(float edge, UnityEngine.Rect r, List<Native.RECT> areas, FloatingWindow moving, bool horizontal)
+    {
+        var nearest = new SmartWindows.WindowGeometry.Nearest(edge, SnapPixels);
         foreach (Native.RECT a in areas)
         {
-            // Only the edges of a monitor the window lies beside on the other axis.
             if (!Overlaps(r, new UnityEngine.Rect(a.Left, a.Top, a.Width, a.Height), !horizontal, 0f))
                 continue;
             nearest.Try(horizontal ? a.Left : a.Top);
-            nearest.Try((horizontal ? a.Right : a.Bottom) - size);
+            nearest.Try(horizontal ? a.Right : a.Bottom);
         }
         foreach (FloatingWindow w in windows)
         {
@@ -156,11 +191,8 @@ internal sealed class FloatingBoard
             var o = new UnityEngine.Rect(w.Place.x, w.Place.y, w.WindowRect.width, w.WindowRect.height);
             if (!Overlaps(r, o, !horizontal, SnapPixels))
                 continue;
-            float min = horizontal ? o.xMin : o.yMin, max = horizontal ? o.xMax : o.yMax;
-            nearest.Try(max);
-            nearest.Try(min - size);
-            nearest.Try(min);
-            nearest.Try(max - size);
+            nearest.Try(horizontal ? o.xMin : o.yMin);
+            nearest.Try(horizontal ? o.xMax : o.yMax);
         }
         return nearest.Best;
     }

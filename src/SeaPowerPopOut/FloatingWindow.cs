@@ -212,12 +212,15 @@ internal sealed class FloatingWindow
     private void ResizeTo(Native.POINT cursor)
     {
         float dx = cursor.X - startCursor.X, dy = cursor.Y - startCursor.Y;
-        float w = startSize.x + ((edges & 1) != 0 ? -dx : (edges & 2) != 0 ? dx : 0f);
-        float h = startSize.y + ((edges & 4) != 0 ? -dy : (edges & 8) != 0 ? dy : 0f);
-        Vector2 size = board.Resize(this, new Vector2(w, h));
+        var r = UnityEngine.Rect.MinMaxRect(
+            startPlace.x + ((edges & 1) != 0 ? dx : 0f), startPlace.y + ((edges & 4) != 0 ? dy : 0f),
+            startPlace.x + startSize.x + ((edges & 2) != 0 ? dx : 0f), startPlace.y + startSize.y + ((edges & 8) != 0 ? dy : 0f));
+        r = board.SnapResize(this, r, edges, cursor);
+        Vector2 size = board.Resize(this, r.size);
+        // The edge held still stays put; a size the window could not take moves the dragged edge back.
         Place = new Vector2Int(
-            (edges & 1) != 0 ? startPlace.x + Mathf.RoundToInt(startSize.x - size.x) : startPlace.x,
-            (edges & 4) != 0 ? startPlace.y + Mathf.RoundToInt(startSize.y - size.y) : startPlace.y);
+            (edges & 1) != 0 ? Mathf.RoundToInt(r.xMax - size.x) : startPlace.x,
+            (edges & 4) != 0 ? Mathf.RoundToInt(r.yMax - size.y) : startPlace.y);
     }
 
     /// <summary>Which edges of the game window (with its frame) a point of the picture is on.</summary>
