@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: the title bar menu entries Glass mode, Hide / show and Maximize / restore are translated into all nine languages (2.0.1 had them in English and German only).
+
 ## 2.0.1 - 2026-12-01 - a button for everything, settings in the Options menu
 
 - New: the title bar menu has Glass mode on / off, Hide / show popped-out windows (also on main-screen windows, to bring hidden ones back) and Maximize / restore; the keys stay as a second way.
