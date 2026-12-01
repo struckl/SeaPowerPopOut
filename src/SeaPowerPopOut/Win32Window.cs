@@ -67,7 +67,8 @@ internal static class Win32Window
     private const uint ULW_ALPHA = 2;
     private const byte AC_SRC_OVER = 0, AC_SRC_ALPHA = 1;
     private const uint TME_LEAVE = 2;
-    private const uint SWP_NOSIZE = 0x0001, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
+    private const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
+    private static readonly IntPtr HWND_TOP = IntPtr.Zero, HWND_TOPMOST = new IntPtr(-1);
     private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const int VK_SHIFT = 0x10;
     private const string ClassName = "RatsPopOutWindow";
@@ -171,6 +172,10 @@ internal static class Win32Window
     }
 
     public static void Hide(IntPtr hwnd) => ShowWindow(hwnd, SW_HIDE);
+
+    /// <summary>Puts the window in front of the others of its kind (the always-on-top ones when it is one of them).</summary>
+    public static void BringToFront(IntPtr hwnd, bool topmost) =>
+        SetWindowPos(hwnd, topmost ? HWND_TOPMOST : HWND_TOP, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
 
     public static void MoveTo(IntPtr hwnd, int x, int y) =>
         SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);

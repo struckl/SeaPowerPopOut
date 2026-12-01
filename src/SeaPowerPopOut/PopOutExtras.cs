@@ -59,7 +59,44 @@ internal sealed partial class PopOutScreen
         deferred.Enqueue(() => Move(content, toPopOut: true, remember: true));
     }
 
-    private const int TitleGrab = 60;             // pixels from the window's top left corner to where it hangs on the pointer
+    private const int TitleGrab = 60;
+
+    private readonly List<(Popup popup, UIElement anchor, int tries)> folding = new List<(Popup, UIElement, int)>();
+    private const int FoldTries = 10;              // frames to wait for a new menu's first layout
+
+    /// <summary>
+    /// A menu of ours on a popped-out window that would reach past its monitor's right edge opens to the left instead,
+    /// its right edge under the button's: half of it on the next monitor was hard to read and to hit.
+    /// </summary>
+    private void FoldAtEdges()
+    {
+        for (int i = folding.Count - 1; i >= 0; i--)
+        {
+            (Popup popup, UIElement anchor, int tries) = folding[i];
+            bool laidOut = popup.Child is FrameworkElement child && child.ActualWidth > 0f;
+            if (!popup.IsOpen || board == null || laidOut || tries <= 0)
+                folding.RemoveAt(i);
+            else
+                folding[i] = (popup, anchor, tries - 1);
+            if (popup.IsOpen && board != null && laidOut)
+                Fold(popup, anchor);
+        }
+    }
+
+    private void Fold(Popup popup, UIElement anchor)
+    {
+        var child = (FrameworkElement)popup.Child;
+        FloatingWindow w = board.Find(ScreenCutOut.Owner(anchor));
+        UnityEngine.Rect? box = ScreenCutOut.Bounds(child), mark = ScreenCutOut.Bounds(anchor as FrameworkElement);
+        if (w == null || !box.HasValue || !mark.HasValue || box.Value.xMax <= mark.Value.xMax)
+            return;
+        UnityEngine.Vector2Int markAt = w.ToDesktop(mark.Value.center);
+        Native.RECT area = Win32Window.WorkAreaAt(new Native.POINT { X = markAt.x, Y = markAt.y });
+        if (w.ToDesktop(new UnityEngine.Vector2(box.Value.xMax, box.Value.yMin)).x <= area.Right)
+            return;
+        float perUnit = box.Value.width / child.ActualWidth;   // picture pixels per layout unit
+        popup.HorizontalOffset -= (box.Value.xMax - mark.Value.xMax) / perUnit;
+    }             // pixels from the window's top left corner to where it hangs on the pointer
 
     private bool HasLayout(int slot) => !string.IsNullOrEmpty(Settings.LayoutSlots[slot].Value);
 

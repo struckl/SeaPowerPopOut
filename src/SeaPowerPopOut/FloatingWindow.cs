@@ -103,7 +103,10 @@ internal sealed class FloatingWindow
             case Win32Window.WM_LBUTTONDOWN: LeftDown(local); return true;
             case Win32Window.WM_LBUTTONUP: LeftUp(local); return true;
             case Win32Window.WM_LBUTTONDBLCLK: DoubleClick(local); return true;
-            case Win32Window.WM_RBUTTONDOWN: Button(local, MouseButton.Right, down: true, twice: false); return true;
+            case Win32Window.WM_RBUTTONDOWN:
+                board.Raise(this);
+                Button(local, MouseButton.Right, down: true, twice: false);
+                return true;
             case Win32Window.WM_RBUTTONUP: Button(local, MouseButton.Right, down: false, twice: false); return true;
             case Win32Window.WM_MBUTTONDOWN: Button(local, MouseButton.Middle, down: true, twice: false); return true;
             case Win32Window.WM_MBUTTONUP: Button(local, MouseButton.Middle, down: false, twice: false); return true;
@@ -171,6 +174,7 @@ internal sealed class FloatingWindow
     private void LeftDown(Native.POINT local)
     {
         Win32Window.Capture(Handle);
+        board.Raise(this);
         board.Clicked();
         Vector2 p = ToPicture(local);
         edges = EdgesAt(p);

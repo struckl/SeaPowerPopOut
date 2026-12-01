@@ -78,7 +78,7 @@ internal sealed class ScreenCutOut
     /// The game window an overlay was opened from: up its tree, and from a popup, menu or tooltip on to what it is
     /// placed at (a sub menu's tree ends at its menu).
     /// </summary>
-    private static GameWindow Owner(UIElement overlay)
+    internal static GameWindow Owner(UIElement overlay)
     {
         DependencyObject d = overlay;
         for (int steps = 0; d != null && steps < 200; steps++)

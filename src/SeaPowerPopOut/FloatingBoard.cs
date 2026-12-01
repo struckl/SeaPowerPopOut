@@ -63,6 +63,18 @@ internal sealed class FloatingBoard
 
     public bool IsMaximized(GameWindow window) => windows.Exists(w => ReferenceEquals(w.Window, window) && w.Maximized);
 
+    public FloatingWindow Find(GameWindow window) => windows.Find(w => ReferenceEquals(w.Window, window));
+
+    /// <summary>
+    /// A click on a window brings it in front of the other popped-out windows, as Windows does with its own: otherwise a
+    /// menu it opens can land behind the window beside it.
+    /// </summary>
+    internal void Raise(FloatingWindow w)
+    {
+        if (w.Alive)
+            Win32Window.BringToFront(w.Handle, topmost);
+    }
+
     public bool IsFloating(GameWindow window) => windows.Exists(w => ReferenceEquals(w.Window, window));
 
     /// <summary>

@@ -103,6 +103,7 @@ internal sealed partial class PopOutScreen : RigHost
         if (smartHarmony == null && Rig.Hooks.IsActive(Patches.WindowsFeature))
             ApplySmartHooks();
         CheckHotkeys();
+        FoldAtEdges();
         while (deferred.Count > 0)
         {
             try { deferred.Dequeue()(); }
@@ -614,7 +615,10 @@ internal sealed partial class PopOutScreen : RigHost
     internal void PopupOpened(Popup popup, UIElement anchor)
     {
         if (popup != null && anchor != null && root != null && root.IsAncestorOf(anchor))
+        {
             cutOut.TrackOverlay(popup);
+            folding.Add((popup, anchor, FoldTries));
+        }
     }
 
     // A drop-down list holds the mouse while open; its popup is part of its template.
