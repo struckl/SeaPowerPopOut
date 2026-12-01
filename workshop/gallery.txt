@@ -1,8 +1,7 @@
 01-two-monitors.jpg
 12-layouts.gif
-03-layouts.jpg
-02-floating-windows.jpg
 11-glass-mode.jpg
+02-floating-windows.jpg
 04-before.jpg
 05-after.jpg
 06-encyclopedia-search.jpg
