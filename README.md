@@ -13,7 +13,7 @@ Pops the game's windows out into windows of their own that move freely over ever
 | Bug reports | [R.A.T.S. feedback board](https://hub.sewerlabs.dev/s/popout) |
 | Source | R.A.T.S. Source License, see `LICENSE` |
 
-![Popped-out windows on the desktop: one half on each monitor, one over the game](workshop/screenshots/01-across-monitors.jpg)
+![The map on the main screen, the popped-out windows on the second monitor](workshop/screenshots/01-two-monitors.jpg)
 
 ## Features
 

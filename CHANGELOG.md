@@ -16,8 +16,10 @@
 - New: Layouts in the title bar menu: three slots, each a saved set of popped-out windows with places and sizes; Load brings exactly that set out.
 - Changed: the mod's own menus (title bar menu, look, layouts, settings) are solid instead of slightly see-through.
 - New: setting Refresh rate (default 15 per second): how often popped-out windows show new content; moving and resizing stay smooth.
-- Workshop page: new text, widescreen main picture, new pictures for popped-out windows (across monitors, over the game, glass mode, layouts).
-- Run in the game on 0.9.3 (build 261116) on three monitors (100 % and 125 % scaling), up to three windows popped out at once. Not seen: the game's own maximize button, sound while typing.
+- Fixed: a menu of the mod on a window at a monitor's right edge reached onto the next monitor; it now folds to the left, under its button.
+- Fixed: a menu could open behind the popped-out window next to it; a click on a popped-out window now brings it to the front, as Windows does.
+- Workshop page: new text in the shape of Keel's page, widescreen main picture, new pictures (two monitors, three layouts, a moving picture of layouts switching, over the game, glass mode).
+- Run in the game on 0.9.3 (build 261116) on three monitors (100 % and 125 % scaling), up to four windows popped out at once, three layouts saved and loaded. Not seen: the game's own maximize button, sound while typing.
 
 ## 1.4.1 - 2026-11-22 - shorter R.A.T.S. Rigging notice
 
