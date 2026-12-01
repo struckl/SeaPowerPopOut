@@ -300,6 +300,7 @@ internal sealed partial class PopOutScreen : RigHost
                 return;                               // not one of the host's windows (a dialog of some other view)
 
             AddButton(window, popped);
+            AddEntries(window, popped);
             if (!popped)
                 HookDragOut(window);
             else
@@ -487,7 +488,8 @@ internal sealed partial class PopOutScreen : RigHost
     private static int DefaultMonitor()
     {
         int count = Win32Window.WorkAreas().Count;
-        int wanted = Settings.Monitor.Value <= 0 ? 1 : Settings.Monitor.Value - 1;
+        int monitor = UnityEngine.Mathf.RoundToInt(Settings.Monitor.Value);
+        int wanted = monitor <= 0 ? 1 : monitor - 1;
         return Mathf.Clamp(wanted, 0, count - 1);
     }
 

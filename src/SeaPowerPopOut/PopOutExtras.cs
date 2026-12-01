@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -11,6 +12,37 @@ namespace SeaPowerPopOut;
 internal sealed partial class PopOutScreen
 {
     private static readonly ConditionalWeakTable<GameWindow, object> DragOutHooked = new ConditionalWeakTable<GameWindow, object>();
+
+    // A pane with a glint, an eye, a window with its title bar.
+    private const string GlassIcon = "M1,1 H11 V11 H1 Z M3,8 L8,3 M6,9 L9,6";
+    private const string HideIcon = "M1,6 C3,2 9,2 11,6 C9,10 3,10 1,6 Z M5,6 A1,1 0 1 1 7,6 A1,1 0 1 1 5,6 Z";
+    private const string MaxIcon = "M1,1 H11 V11 H1 Z M1,3.5 H11";
+
+    /// <summary>
+    /// Every key and gesture also has a button (his rule): glass mode and hide / show in every window's title bar menu
+    /// (a window on the main screen brings hidden ones back), maximize in a popped-out window's.
+    /// </summary>
+    private void AddEntries(GameWindow window, bool popped)
+    {
+        SmartWindows.TitleMenu.Set(window, "glass", 3, $"{Loc.Get("glass_tip")} ({KeyText(Settings.GlassKey.Value)})", GlassIcon,
+            anchor => board?.ToggleGlass());
+        SmartWindows.TitleMenu.Set(window, "hide", 4, $"{Loc.Get("hide_tip")} ({KeyText(Settings.HideKey.Value)})", HideIcon,
+            anchor => board?.ToggleHidden());
+        if (popped)
+            SmartWindows.TitleMenu.Set(window, "maximize", 1, Loc.Get("maximize_tip"), MaxIcon, anchor => board?.ToggleMaximize(window));
+    }
+
+    /// <summary>A key as players write it: Ctrl+Shift+G.</summary>
+    internal static string KeyText(BepInEx.Configuration.KeyboardShortcut key)
+    {
+        if (key.MainKey == UnityEngine.KeyCode.None)
+            return "no key";
+        string[] order = { "Ctrl", "Shift", "Alt" };
+        var parts = key.Modifiers.Select(m => m.ToString().Replace("Left", "").Replace("Right", "").Replace("Control", "Ctrl"))
+            .OrderBy(m => Array.IndexOf(order, m) < 0 ? 9 : Array.IndexOf(order, m)).ToList();
+        parts.Add(key.MainKey.ToString().Replace("Alpha", ""));
+        return string.Join("+", parts);
+    }
 
     /// <summary>Once a frame: the hide / show and glass mode keys.</summary>
     private void CheckHotkeys()

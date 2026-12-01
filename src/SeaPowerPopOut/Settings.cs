@@ -10,12 +10,12 @@ namespace SeaPowerPopOut;
 /// </summary>
 internal static class Settings
 {
-    public static ConfigEntry<int> Monitor;
+    public static ConfigEntry<float> Monitor;           // whole numbers; float so the Options tab can show a slider
     public static ConfigEntry<float> Scale;
     public static ConfigEntry<bool> UnlimitedSize;
     public static ConfigEntry<bool> OnTop;
     public static ConfigEntry<bool> Snap;
-    public static ConfigEntry<int> RefreshRate;
+    public static ConfigEntry<float> RefreshRate;       // whole numbers, as Monitor
     public static ConfigEntry<bool> DragOut;
     public static ConfigEntry<KeyboardShortcut> HideKey;
     public static ConfigEntry<KeyboardShortcut> GlassKey;
@@ -31,11 +31,11 @@ internal static class Settings
     /// <summary>Binds the entries after Rig.Settings has opened the file and bound "1. General".</summary>
     public static void Bind(ConfigFile file)
     {
-        Monitor = file.Bind("2. Pop-out screen", "Monitor", 0,
+        Monitor = file.Bind("2. Pop-out screen", "Monitor", 0f,
             new ConfigDescription("Monitor a popped-out window first opens on (after that it stays where you put it). " +
                                   "0 = automatic: the first monitor the game doesn't use, else the game's. 1 = the game's " +
                                   "monitor, 2 = the next one, 3 the one after, in Windows' order.",
-                                  new AcceptableValueRange<int>(0, 8)));
+                                  new AcceptableValueRange<float>(0f, 8f)));
         Scale = file.Bind("2. Pop-out screen", "UI scale", 1.0f,
             new ConfigDescription("Size of the popped-out windows relative to the game's own UI scale (which already " +
                                   "adapts to the size of the monitor they first open on).",
@@ -47,10 +47,10 @@ internal static class Settings
             "Switch to another program and they become normal windows again.");
         Snap = file.Bind("2. Pop-out screen", "Snap windows", true,
             "Dragged popped-out windows snap to each other's edges and to the monitor's edges. Hold Shift to move freely.");
-        RefreshRate = file.Bind("2. Pop-out screen", "Refresh rate", 15,
+        RefreshRate = file.Bind("2. Pop-out screen", "Refresh rate", 15f,
             new ConfigDescription("How often a popped-out window shows what the game drew new, per second. Moving and " +
                                   "resizing stay smooth at any rate; higher costs a little more frame time.",
-                                  new AcceptableValueRange<int>(5, 60)));
+                                  new AcceptableValueRange<float>(5f, 60f)));
         DragOut = file.Bind("2. Pop-out screen", "Drag out to pop", true,
             "Drag a window by its title bar out of the game's window (onto another monitor) and it pops out there.");
         HideKey = file.Bind("2. Pop-out screen", "Hide or show key", new KeyboardShortcut(KeyCode.P, KeyCode.LeftControl, KeyCode.LeftShift),

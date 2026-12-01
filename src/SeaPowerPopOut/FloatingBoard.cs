@@ -91,7 +91,7 @@ internal sealed class FloatingBoard
         drawnSinceRefresh |= View != null && View.NeedsRendering;
         bool refresh = Time.unscaledTime >= nextRefresh;
         if (refresh)
-            nextRefresh = Time.unscaledTime + 1f / Mathf.Max(1, Settings.RefreshRate.Value);
+            nextRefresh = Time.unscaledTime + 1f / Mathf.Max(1f, Mathf.Round(Settings.RefreshRate.Value));
         foreach (FloatingWindow w in windows)
         {
             if (!w.Alive)
@@ -125,17 +125,30 @@ internal sealed class FloatingBoard
         Rig.Log.Info(hidden ? "Popped-out windows hidden." : "Popped-out windows shown again.");
     }
 
-    /// <summary>Hotkey: glass mode, the windows turn see-through and let every click through to the game, or back.</summary>
+    public bool Glass => glass;
+
+    /// <summary>
+    /// Glass mode (menu entry or key): the windows turn see-through and let every click through to the game, except on
+    /// their title bars, where the menu can end it again. Again to end it.
+    /// </summary>
     public void ToggleGlass()
     {
         glass = !glass;
         foreach (FloatingWindow w in windows)
-        {
-            Win32Window.SetClickThrough(w.Handle, glass);
             w.Dirty = true;
-        }
-        Rig.Log.Info(glass ? "Glass mode on: popped-out windows let clicks through." : "Glass mode off.");
+        Rig.Log.Info(glass ? "Glass mode on: popped-out windows let clicks through (title bars excepted)." : "Glass mode off.");
     }
+
+    /// <summary>A point of the picture lies on the window's title bar (its buttons included).</summary>
+    internal bool InTitleBar(FloatingWindow w, Vector2 p)
+    {
+        UnityEngine.Rect? header = ScreenCutOut.Bounds(w.Window.HeaderThumb);
+        return header.HasValue && p.y >= w.WindowRect.yMin && p.y <= header.Value.yMax
+            && p.x >= w.WindowRect.xMin && p.x <= w.WindowRect.xMax;
+    }
+
+    /// <summary>Menu entry: the window fills its monitor, or comes back from that.</summary>
+    internal void ToggleMaximize(GameWindow window) => Find(window)?.ToggleMaximize();
 
     /// <summary>After a click into a window: a text field that got the focus gets the keyboard; else the game keeps it.</summary>
     internal void FocusAfterClick(FloatingWindow w)
@@ -276,8 +289,6 @@ internal sealed class FloatingBoard
             return;
         }
         windows.Add(w);
-        if (glass)
-            Win32Window.SetClickThrough(w.Handle, true);
         if (DragOnArrival == kind)
         {
             DragOnArrival = null;
@@ -295,7 +306,8 @@ internal sealed class FloatingBoard
             return new Vector2Int(Mathf.Clamp(x, near.Left - 100, near.Right - 100), Mathf.Clamp(y, near.Top, near.Bottom - 40));
         }
         List<Native.RECT> areas = Win32Window.WorkAreas();
-        int wanted = Settings.Monitor.Value <= 0 ? 1 : Settings.Monitor.Value - 1;
+        int monitor = Mathf.RoundToInt(Settings.Monitor.Value);
+        int wanted = monitor <= 0 ? 1 : monitor - 1;
         Native.RECT area = areas[Mathf.Clamp(wanted, 0, areas.Count - 1)];
         int step = Cascade * (windows.Count + 1);
         return new Vector2Int(area.Left + step, area.Top + step);

@@ -38,6 +38,7 @@ internal static class Patches
     public static void Declare()
     {
         Rig.Mission.Declare();
+        Rig.Options.Declare("Pop-Out Windows", OptionsRows.Fill);
         Rig.Hooks.Add("Mouse", HookStage.Load, "mod inactive")
             .Hook("SeaPower.MouseControlState", "OnUpdate", Type.EmptyTypes, typeof(Patches), postfix: nameof(MouseUpdated));
 

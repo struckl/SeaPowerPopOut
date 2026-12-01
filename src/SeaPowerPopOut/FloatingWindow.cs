@@ -73,6 +73,12 @@ internal sealed class FloatingWindow
     {
         switch (msg)
         {
+            case Win32Window.WM_NCHITTEST:
+                // Glass mode: the window lets clicks through to the game (the game's window is ours too, same
+                // thread), except on its title bar and while one of its menus is open: so the menu can end it again.
+                if (board.Glass && !MenuOpen && !board.InTitleBar(this, ToPicture(LocalCursor())))
+                    return new IntPtr(Win32Window.HTTRANSPARENT);
+                return Win32Window.DefWindowProc(hwnd, msg, wParam, lParam);
             case Win32Window.WM_MOUSEACTIVATE:
                 return new IntPtr(Win32Window.MA_NOACTIVATE);   // the game keeps the keyboard
             case Win32Window.WM_SETCURSOR:
@@ -221,6 +227,9 @@ internal sealed class FloatingWindow
     }
 
     public bool Maximized => restorePlace.HasValue;
+
+    /// <summary>One of its menus or popups is open: what is shown reaches past the window itself.</summary>
+    private bool MenuOpen => Shown.width > WindowRect.width + 1f || Shown.height > WindowRect.height + 1f;
 
     /// <summary>Moved or resized by hand (more than a jitter of the mouse): no longer maximized.</summary>
     private void LeaveMaximized(Native.POINT cursor)

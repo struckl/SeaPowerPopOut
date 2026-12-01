@@ -5,11 +5,11 @@ Pops the game's windows out into windows of their own that move freely over ever
 | | |
 | --- | --- |
 | Questions | [R.A.T.S. Discord](https://discord.gg/CzuHd4f8Yf): help, ideas, talk; the first place to ask |
-| Version | `2.0.0` |
+| Version | `2.0.1` |
 | Game | Sea Power 0.9.3 (build 261116), the current main version |
 | Needs | [Keel](https://steamcommunity.com/sharedfiles/filedetails/?id=3835527459), the mod loader, and [R.A.T.S. Rigging](https://steamcommunity.com/sharedfiles/filedetails/?id=3843688859), the part the R.A.T.S. mods share (a copy comes with this mod for now) |
 | Get it | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3826396311) (package about 250 KB) |
-| Settings | the gear button in a window, or `BepInEx\config\dev.sewerlabs.seapowerpopout.cfg` and `...smartwindows.cfg` |
+| Settings | Options menu > Pop-Out Windows tab; more in the title bar menu > Pop-Out Windows settings |
 | Bug reports | [R.A.T.S. feedback board](https://hub.sewerlabs.dev/s/popout) |
 | Source | R.A.T.S. Source License, see `LICENSE` |
 
@@ -22,7 +22,7 @@ Pops the game's windows out into windows of their own that move freely over ever
 - Popped-out windows snap to each other and to the monitor edges (Shift moves one freely) and resize at their edges, beyond the game's maximum.
 - Drag a window out of the game to pop it; double-click its title bar to maximize it on its monitor.
 - Layouts: save and load sets of popped-out windows (title bar menu > Layouts).
-- Ctrl+Shift+P hides / shows them all; Ctrl+Shift+G glass mode (see-through, clicks go through).
+- Hide / show them all and glass mode (see-through, clicks go through): title bar menu, or Ctrl+Shift+P / Ctrl+Shift+G.
 - Popped-out windows come back in the same place in the next mission.
 - Wide resize corners on every window, on both screens.
 - Remembered window positions, sizes and maximized state; a thin frame, double-click to maximize, a gear settings panel in nine languages.

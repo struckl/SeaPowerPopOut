@@ -53,7 +53,8 @@ internal static class Win32Window
         WM_RBUTTONDOWN = 0x0204, WM_RBUTTONUP = 0x0205, WM_MBUTTONDOWN = 0x0207, WM_MBUTTONUP = 0x0208,
         WM_MOUSEWHEEL = 0x020A, WM_MOUSELEAVE = 0x02A3, WM_SETCURSOR = 0x0020, WM_MOUSEACTIVATE = 0x0021,
         WM_CAPTURECHANGED = 0x0215, WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_CHAR = 0x0102,
-        WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
+        WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105, WM_NCHITTEST = 0x0084;
+    public const int HTTRANSPARENT = -1;
     public const int MA_NOACTIVATE = 3;
     public const int IDC_ARROW = 32512, IDC_SIZENWSE = 32642, IDC_SIZENESW = 32643, IDC_SIZEWE = 32644, IDC_SIZENS = 32645;
 
@@ -277,14 +278,6 @@ internal static class Win32Window
     public static void Activate(IntPtr hwnd) => SetForegroundWindow(hwnd);
 
     public static bool IsForeground(IntPtr hwnd) => GetForegroundWindow() == hwnd;
-
-    /// <summary>Clicks go through the window to whatever lies below (glass mode), or the window takes them again.</summary>
-    public static void SetClickThrough(IntPtr hwnd, bool through)
-    {
-        long style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
-        style = through ? style | WS_EX_TRANSPARENT : style & ~(long)WS_EX_TRANSPARENT;
-        SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(style));
-    }
 
     /// <summary>Windows' scaling of the monitor at a point, in dots per inch (96 = 100 %).</summary>
     public static float DpiAt(Native.POINT p)

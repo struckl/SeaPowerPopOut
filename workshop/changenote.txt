@@ -1,10 +1,13 @@
+2.0.1: a button for everything, settings in the Options menu.
+- Title bar menu: Glass mode on / off, Hide / show popped-out windows, Maximize / restore (the keys stay as a second way)
+- Options menu: a Pop-Out Windows tab with every setting players look for, glass mode opacity included
+- Glass mode: title bars and open menus still take clicks, so it can be ended with the mouse
+
 2.0.0: every popped-out window is a desktop window of its own.
 - Drag a popped-out window anywhere: onto another monitor or over the game
 - Snaps to monitor edges and to other windows, also while resizing; Shift moves freely
 - Pull a title bar out of the game and the window pops out right there
 - Layouts: three saved window sets in the title bar menu
-- Glass mode (Ctrl+Shift+G) and hide / show all (Ctrl+Shift+P)
-- Typing in popped-out windows, double-click to maximize, same size on monitors with other Windows scaling
-- Refresh rate setting (15 per second by default)
-- Menus fold left at a monitor's edge; a clicked window comes to the front
-- Coming from 1.x: popped-out windows open in a new place once; the See-through setting is gone (always so now)
+- Glass mode and hide / show all
+- Typing in popped-out windows, maximize, same size on monitors with other Windows scaling
+- Coming from 1.x: popped-out windows open in a new place once

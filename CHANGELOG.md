@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 2.0.1 - 2026-12-01 - a button for everything, settings in the Options menu
+
+- New: the title bar menu has Glass mode on / off, Hide / show popped-out windows (also on main-screen windows, to bring hidden ones back) and Maximize / restore; the keys stay as a second way.
+- New: a Pop-Out Windows tab in the game's Options menu: always on top, snapping, drag out, unlimited size, refresh rate, size, glass mode opacity, first monitor, the keys, and the main-screen window switches.
+- Changed: in glass mode a window's title bar and open menus still take clicks, so glass mode can be ended with the mouse; everything else lets clicks through to the game as before.
+- Changed: Refresh rate and Monitor are stored as numbers the Options sliders can use; old values carry over.
+- Run in the game on 0.9.3 (build 261116): the tab, glass on and off from the menu, hide from a popped-out window and show from a main-screen window, maximize and restore from the menu.
+
 ## 2.0.0 - 2026-12-01 - every popped-out window a desktop window of its own
 
 - New: a popped-out window is a window of its own on the desktop. Drag it anywhere: across two monitors, onto the game's monitor, half off a screen. Resize it at its edges.
