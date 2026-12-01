@@ -17,7 +17,7 @@ internal static class PopupFrame
 
     public static Border Frame(float padding, float minWidth) => new Border
     {
-        Background = Brush("#F0202020"),
+        Background = Brush("#FF202020"),         // solid: over the desktop a popped-out window's menu shows nothing through
         BorderBrush = Brush("#FF808080"),
         BorderThickness = new Thickness(1f),
         Padding = new Thickness(padding),
@@ -26,8 +26,8 @@ internal static class PopupFrame
 
     /// <summary>
     /// Opens <paramref name="popup"/> beside <paramref name="anchor"/>. Noesis only shows a popup that is part of the
-    /// visual tree, so it lives in the anchor's panel while it is open. On the pop-out screen it must also be part of the
-    /// see-through cut-out, or it is cut off. False when the anchor has no panel to hold it.
+    /// visual tree, so it lives in the anchor's panel while it is open. On the pop-out screen its window must also show
+    /// it, or it is cut off. False when the anchor has no panel to hold it.
     /// </summary>
     public static bool Show(Popup popup, UIElement anchor, Action closed = null)
     {

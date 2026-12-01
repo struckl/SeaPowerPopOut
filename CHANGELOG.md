@@ -14,6 +14,7 @@
 - New: drag a window by its title bar out of the game's window and it pops out there, still on the mouse.
 - New: Ctrl+Shift+P hides or shows every popped-out window; Ctrl+Shift+G glass mode (see-through, clicks go through to the game). Keys and glass opacity in the settings.
 - New: Layouts in the title bar menu: three slots, each a saved set of popped-out windows with places and sizes; Load brings exactly that set out.
+- Changed: the mod's own menus (title bar menu, look, layouts, settings) are solid instead of slightly see-through.
 - New: setting Refresh rate (default 15 per second): how often popped-out windows show new content; moving and resizing stay smooth.
 - Not run in the game yet.
 
