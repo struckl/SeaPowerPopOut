@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.0.0 - 2026-12-01 - every popped-out window a desktop window of its own
+
 - New: a popped-out window is a window of its own on the desktop. Drag it anywhere: across two monitors, onto the game's monitor, half off a screen. Resize it at its edges.
 - New: works with one monitor too; popped-out windows then float over the game.
 - New: a dragged window snaps to every monitor's edges and to the other popped-out windows; drag on past a monitor edge and it crosses onto the next monitor. It never hangs out into empty space. Shift moves freely (still not into empty space).
@@ -18,7 +20,7 @@
 - New: setting Refresh rate (default 15 per second): how often popped-out windows show new content; moving and resizing stay smooth.
 - Fixed: a menu of the mod on a window at a monitor's right edge reached onto the next monitor; it now folds to the left, under its button.
 - Fixed: a menu could open behind the popped-out window next to it; a click on a popped-out window now brings it to the front, as Windows does.
-- Workshop page: new text in the shape of Keel's page, widescreen main picture, new pictures (two monitors, three layouts, a moving picture of layouts switching, over the game, glass mode).
+- Workshop page: new text in the shape of Keel's page, widescreen main picture, new gallery (layouts switching as a moving picture, glass mode, over the game).
 - Run in the game on 0.9.3 (build 261116) on three monitors (100 % and 125 % scaling), up to four windows popped out at once, three layouts saved and loaded. Not seen: the game's own maximize button, sound while typing.
 
 ## 1.4.1 - 2026-11-22 - shorter R.A.T.S. Rigging notice

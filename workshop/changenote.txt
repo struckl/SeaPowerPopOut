@@ -1,4 +1,10 @@
-1.4.1: shorter notice about R.A.T.S. Rigging.
-- The notice on the main menu about the Workshop item R.A.T.S. Rigging is shorter and says what it is: just a code library
-- If you ticked "Don't show this again", it comes once more: the tick holds until the next Rigging update, and this is one
-- Nothing else changed
+2.0.0: every popped-out window is a desktop window of its own.
+- Drag a popped-out window anywhere: onto another monitor or over the game
+- Snaps to monitor edges and to other windows, also while resizing; Shift moves freely
+- Pull a title bar out of the game and the window pops out right there
+- Layouts: three saved window sets in the title bar menu
+- Glass mode (Ctrl+Shift+G) and hide / show all (Ctrl+Shift+P)
+- Typing in popped-out windows, double-click to maximize, same size on monitors with other Windows scaling
+- Refresh rate setting (15 per second by default)
+- Menus fold left at a monitor's edge; a clicked window comes to the front
+- Coming from 1.x: popped-out windows open in a new place once; the See-through setting is gone (always so now)
