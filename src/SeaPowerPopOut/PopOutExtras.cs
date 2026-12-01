@@ -23,6 +23,13 @@ internal sealed partial class PopOutScreen
             board.ToggleGlass();
     }
 
+    /// <summary>The game lost the focus to one of our windows (a text field there is typed into): its view stays active.</summary>
+    internal void KeepTyping(NoesisView view)
+    {
+        if (board != null && ReferenceEquals(view, board.View) && board.HasKeyboard())
+            board.ActivateView();
+    }
+
     /// <summary>A window on the main screen pops out when its title bar is dragged out of the game's window.</summary>
     private void HookDragOut(GameWindow window)
     {

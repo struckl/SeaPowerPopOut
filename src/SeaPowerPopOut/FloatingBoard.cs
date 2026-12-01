@@ -130,9 +130,25 @@ internal sealed class FloatingBoard
     {
         UIElement focused = root.Keyboard?.FocusedElement;
         if (focused is TextBox || focused is PasswordBox)
+        {
             Win32Window.Activate(w.Handle);
+            ActivateView();
+        }
         else if (Win32Window.IsForeground(w.Handle))
             ReturnKeyboard();
+    }
+
+    private static readonly HarmonyLib.AccessTools.FieldRef<NoesisView, View> UiView =
+        HarmonyLib.AccessTools.FieldRefAccess<NoesisView, View>("_uiView");
+
+    /// <summary>One of the floating windows is the active window (a text field in it has the keyboard).</summary>
+    internal bool HasKeyboard() => windows.Exists(w => Win32Window.IsForeground(w.Handle));
+
+    /// <summary>The view takes keys again after Unity deactivated it (it thinks the game lost the focus).</summary>
+    internal void ActivateView()
+    {
+        if (View != null)
+            UiView(View)?.Activate();
     }
 
     /// <summary>The keyboard goes back to the game's own window.</summary>

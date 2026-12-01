@@ -63,6 +63,12 @@ internal static class Patches
         // this hook everything else still runs.
         Rig.Hooks.Add("Pointer", HookStage.AfterNoesis, "on a monitor of another height than the game's the mouse sits off", optional: true)
             .Hook("NoesisView", "MousePosition", Type.EmptyTypes, typeof(Patches), postfix: nameof(MousePosition));
+
+        // A text field of a popped-out window takes the keyboard by making its window the active one; Unity then tells
+        // every view the game lost the focus, and a view that lost it ignores keys. The pop-out view stays active while
+        // one of its windows has the keyboard. Without this hook typing into popped-out windows does nothing.
+        Rig.Hooks.Add("Typing", HookStage.AfterNoesis, "text fields of popped-out windows take no typing", optional: true)
+            .Hook("NoesisView", "OnApplicationFocus", new[] { typeof(bool) }, typeof(Patches), postfix: nameof(ApplicationFocus));
     }
 
     // From the moment the game closes nothing here touches Noesis (see Rig.Mod.Quitting): the game's own code runs as without the mod.
@@ -92,6 +98,12 @@ internal static class Patches
     {
         if (!Rig.Mod.Quitting)
             PointerFix.Apply(__instance, ref __result);
+    }
+
+    private static void ApplicationFocus(NoesisView __instance, bool focused)
+    {
+        if (!focused && !Rig.Mod.Quitting)
+            PopOutScreen.Instance?.KeepTyping(__instance);
     }
 
     private static bool GetTabIndex(object __instance, ref int __result) => FormationTabs.Get(__instance, ref __result);
