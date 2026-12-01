@@ -217,7 +217,7 @@ internal static class UnitStatusReference
         for (int i = Places.Count - 1; i >= 0; i--)
         {
             Place place = Places[i];
-            if (!place.Window.TryGetTarget(out GameWindow window) || !window.IsLoaded)
+            if (!WindowLife.Alive(place.Window, out GameWindow window))
             {
                 Places.RemoveAt(i);
                 continue;

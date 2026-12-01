@@ -43,7 +43,7 @@ internal static class UpgradeShip
     {
         for (int i = Windows.Count - 1; i >= 0; i--)
         {
-            if (!Windows[i].TryGetTarget(out GameWindow window) || !window.IsLoaded)
+            if (!WindowLife.Alive(Windows[i], out GameWindow window))
             {
                 Windows.RemoveAt(i);
                 continue;

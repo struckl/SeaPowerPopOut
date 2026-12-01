@@ -68,7 +68,7 @@ internal static class WindowLook
         for (int i = Windows.Count - 1; i >= 0; i--)
         {
             State s = Windows[i];
-            if (!s.Window.TryGetTarget(out GameWindow window) || !window.IsLoaded)
+            if (!WindowLife.Alive(s.Window, out GameWindow window))
             {
                 Windows.RemoveAt(i);
                 continue;
@@ -110,7 +110,7 @@ internal static class WindowLook
     {
         foreach (State s in Windows)
         {
-            if (s.Pattern != pattern || !s.Window.TryGetTarget(out GameWindow window) || !window.IsLoaded)
+            if (s.Pattern != pattern || !WindowLife.Alive(s.Window, out GameWindow window))
                 continue;
             try
             {

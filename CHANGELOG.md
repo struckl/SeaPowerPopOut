@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: a crash in Noesis.dll during missions (Keel then held Pop-Out back at the next start). Pop-Out asked closed game windows every frame whether they were still open, which crashes once the game has torn their screen down; it now notes when a window closes or the scene changes and never asks the window itself (10 crash reports, Pop-Out 1.4.1 to 2.0.1).
 - Fixed: the title bar menu entries Glass mode, Hide / show and Maximize / restore are translated into all nine languages (2.0.1 had them in English and German only).
 
 ## 2.0.1 - 2026-12-01 - a button for everything, settings in the Options menu

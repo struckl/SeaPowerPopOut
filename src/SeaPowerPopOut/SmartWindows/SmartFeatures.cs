@@ -90,6 +90,7 @@ internal static class SmartFeatures
     {
         if (window == null)
             return;
+        WindowLife.Watch(window);
         foreach (Feature feature in On)
         {
             System.Action<GameWindow> loaded = onMainScreen ? feature.WindowLoaded : feature.PoppedWindowLoaded;

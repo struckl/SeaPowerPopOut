@@ -107,7 +107,7 @@ internal static class WindowMemory
         var done = new HashSet<string>();
         foreach (Entry open in Open)
         {
-            if (!open.Window.TryGetTarget(out GameWindow window) || !window.IsLoaded || FullscreenMap(window)
+            if (!WindowLife.Alive(open.Window, out GameWindow window) || FullscreenMap(window)
                 || !done.Add(open.Pattern))
                 continue;
             if (!layouts.TryGet(open.Pattern, out SavedLayout saved))
@@ -181,7 +181,7 @@ internal static class WindowMemory
         int count = 0;
         for (int i = Open.Count - 1; i >= 0; i--)
         {
-            if (!Open[i].Window.TryGetTarget(out GameWindow w) || !w.IsLoaded)
+            if (!WindowLife.Alive(Open[i].Window, out GameWindow w))
             {
                 Open.RemoveAt(i);
                 continue;

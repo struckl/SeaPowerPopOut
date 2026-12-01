@@ -68,7 +68,7 @@ internal static class ColorIniFiles
         for (int i = All.Count - 1; i >= 0; i--)
         {
             Tracked t = All[i];
-            if (!t.Window.TryGetTarget(out GameWindow window) || !window.IsLoaded)
+            if (!WindowLife.Alive(t.Window, out GameWindow window))
             {
                 All.RemoveAt(i);
                 continue;

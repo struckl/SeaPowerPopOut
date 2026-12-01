@@ -54,7 +54,7 @@ internal static class LoadoutPanelOrder
         next = Time.unscaledTime + Every;
         for (int i = Windows.Count - 1; i >= 0; i--)
         {
-            if (!Windows[i].TryGetTarget(out GameWindow window) || VisualTreeHelper.GetParent(window) == null && !window.IsLoaded)
+            if (!WindowLife.Alive(Windows[i], out GameWindow window))
             {
                 Windows.RemoveAt(i);
                 continue;
