@@ -16,8 +16,8 @@ internal sealed class ScreenCutOut
     // A tooltip or menu that just closed may still be fading out.
     private const float ClosedGrace = 0.5f;
 
-    private readonly List<(UIElement element, float since)> overlays = new List<(UIElement, float)>();
-    private readonly List<UnityEngine.Rect> open = new List<UnityEngine.Rect>();
+    private readonly List<(UIElement element, GameWindow owner, float since)> overlays = new List<(UIElement, GameWindow, float)>();
+    private readonly List<(UnityEngine.Rect box, GameWindow owner)> open = new List<(UnityEngine.Rect, GameWindow)>();
 
     /// <summary>The windows on the pop-out screen, in the order they came.</summary>
     public List<GameWindow> Windows { get; } = new List<GameWindow>();
@@ -35,11 +35,11 @@ internal sealed class ScreenCutOut
         {
             if (ReferenceEquals(overlays[i].element, overlay))
             {
-                overlays[i] = (overlay, Time.unscaledTime);
+                overlays[i] = (overlay, overlays[i].owner, Time.unscaledTime);
                 return;
             }
         }
-        overlays.Add((overlay, Time.unscaledTime));
+        overlays.Add((overlay, Owner(overlay), Time.unscaledTime));
     }
 
     /// <summary>The windows still on the screen (closed or sent back ones drop out; loading again adds them again).</summary>
@@ -49,18 +49,18 @@ internal sealed class ScreenCutOut
         return Windows;
     }
 
-    /// <summary>Where the open overlays are, in the picture's pixels.</summary>
-    public List<UnityEngine.Rect> Overlays()
+    /// <summary>Where the open overlays are, in the picture's pixels, and the window each belongs to (null: not known).</summary>
+    public List<(UnityEngine.Rect box, GameWindow owner)> Overlays()
     {
         open.Clear();
         for (int i = overlays.Count - 1; i >= 0; i--)
         {
-            (UIElement element, float since) = overlays[i];
+            (UIElement element, GameWindow owner, float since) = overlays[i];
             if (IsOpen(element))
             {
                 UnityEngine.Rect? r = Bounds(element is Popup popup ? popup.Child as FrameworkElement : element as FrameworkElement);
                 if (r.HasValue)
-                    open.Add(r.Value);
+                    open.Add((r.Value, owner));
             }
             else if (Time.unscaledTime - since > ClosedGrace)
                 overlays.RemoveAt(i);
@@ -72,6 +72,23 @@ internal sealed class ScreenCutOut
     {
         Windows.Clear();
         overlays.Clear();
+    }
+
+    /// <summary>
+    /// The game window an overlay was opened from: up its tree, and from a popup, menu or tooltip on to what it is
+    /// placed at (a sub menu's tree ends at its menu).
+    /// </summary>
+    private static GameWindow Owner(UIElement overlay)
+    {
+        DependencyObject d = overlay;
+        for (int steps = 0; d != null && steps < 200; steps++)
+        {
+            if (d is GameWindow window)
+                return window;
+            UIElement target = d is Popup p ? p.PlacementTarget : d is ContextMenu m ? m.PlacementTarget : d is ToolTip t ? t.PlacementTarget : null;
+            d = target ?? VisualTreeHelper.GetParent(d);
+        }
+        return null;
     }
 
     /// <summary>An element's box in its view's pixels, or null while it has no size.</summary>

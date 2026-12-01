@@ -16,7 +16,7 @@ namespace SeaPowerPopOut;
 /// </summary>
 internal sealed class FloatingBoard
 {
-    private const float Gap = 160f;               // room around each window in the picture (window units)
+    private const float Gap = 480f;               // room around each window in the picture for its menus and panels (window units)
     private const int TextureStep = 256;          // the picture grows in steps, not at every resize
     private const int MaxTexture = 16384;
     private const int Cascade = 40;               // pixels between windows opening at the default place
@@ -69,7 +69,7 @@ internal sealed class FloatingBoard
     /// Once a frame, after the game drew: windows come and go with the game windows, the picture is laid out, and
     /// every window whose part changed asks the graphics card for its pixels.
     /// </summary>
-    public void Update(List<GameWindow> gameWindows, List<UnityEngine.Rect> overlays)
+    public void Update(List<GameWindow> gameWindows, List<(UnityEngine.Rect box, GameWindow owner)> overlays)
     {
         Follow(gameWindows);
         if (hidden)
@@ -357,21 +357,39 @@ internal sealed class FloatingBoard
         return t;
     }
 
-    /// <summary>The window with its frame and every open menu or tooltip that lies in its room of the picture.</summary>
-    private UnityEngine.Rect Union(FloatingWindow w, List<UnityEngine.Rect> overlays)
+    /// <summary>
+    /// The window with its frame and every open menu or tooltip of its own; one of unknown owner (the unit menu opens
+    /// at the mouse) goes with the window nearest to it.
+    /// </summary>
+    private UnityEngine.Rect Union(FloatingWindow w, List<(UnityEngine.Rect box, GameWindow owner)> overlays)
     {
         UnityEngine.Rect r = w.WindowRect;
         if (r.width <= 0f || r.height <= 0f)
             return default;
-        float roomMin = r.xMin - Gap * scale * 0.5f, roomMax = r.xMax + Gap * scale * 0.5f;
-        foreach (UnityEngine.Rect o in overlays)
+        foreach ((UnityEngine.Rect o, GameWindow owner) in overlays)
         {
-            if (o.center.x >= roomMin && o.center.x < roomMax)
+            if (owner != null ? ReferenceEquals(owner, w.Window) : Nearest(o) == w)
                 r = UnityEngine.Rect.MinMaxRect(Mathf.Min(r.xMin, o.xMin), Mathf.Min(r.yMin, o.yMin), Mathf.Max(r.xMax, o.xMax), Mathf.Max(r.yMax, o.yMax));
         }
         int x0 = Mathf.Max(0, Mathf.FloorToInt(r.xMin)), y0 = Mathf.Max(0, Mathf.FloorToInt(r.yMin));
         int x1 = Mathf.Min(Texture.width, Mathf.CeilToInt(r.xMax)), y1 = Mathf.Min(Texture.height, Mathf.CeilToInt(r.yMax));
         return x1 > x0 && y1 > y0 ? new UnityEngine.Rect(x0, y0, x1 - x0, y1 - y0) : default;
+    }
+
+    private FloatingWindow Nearest(UnityEngine.Rect o)
+    {
+        FloatingWindow best = null;
+        float far = float.MaxValue;
+        foreach (FloatingWindow w in windows)
+        {
+            float d = Mathf.Abs(Mathf.Clamp(o.center.x, w.WindowRect.xMin, w.WindowRect.xMax) - o.center.x);
+            if (d < far)
+            {
+                far = d;
+                best = w;
+            }
+        }
+        return best;
     }
 
     private void Read(FloatingWindow w)
