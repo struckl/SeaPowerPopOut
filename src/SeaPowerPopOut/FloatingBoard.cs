@@ -61,6 +61,8 @@ internal sealed class FloatingBoard
 
     public bool Owns(IntPtr hwnd) => windows.Exists(w => w.Handle == hwnd);
 
+    public bool IsMaximized(GameWindow window) => windows.Exists(w => ReferenceEquals(w.Window, window) && w.Maximized);
+
     public bool IsFloating(GameWindow window) => windows.Exists(w => ReferenceEquals(w.Window, window));
 
     /// <summary>
@@ -291,6 +293,12 @@ internal sealed class FloatingBoard
             if (Math.Abs(window.X - x / unit) > 0.5f) window.X = x / unit;
             if (Math.Abs(window.Y - room / unit) > 0.5f) window.Y = room / unit;
             w.WindowRect = ScreenCutOut.Bounds(Frame(window)) ?? default;
+            if (!w.Placed && w.WindowRect.width > 0f)
+            {
+                // A remembered place may not fit the window's size or today's monitors: it opens fully on one.
+                w.Place = DesktopSnap.Keep(w.Place, w.WindowRect.size);
+                w.Placed = true;
+            }
             x += Mathf.Max(w.WindowRect.width, window.ActualWidth * unit) + room;
             height = Mathf.Max(height, w.WindowRect.height);
         }
@@ -384,6 +392,26 @@ internal sealed class FloatingBoard
             request => Arrived(w, request, r));
     }
 
+    /// <summary>
+    /// The window's own box (its resize frame is fully transparent) gets alpha 1 where it has none: invisible, but
+    /// Windows hands a layered window only the clicks on pixels that are not fully transparent.
+    /// </summary>
+    private static void Solidify(byte[] pixels, int width, int height, UnityEngine.Rect window, UnityEngine.Rect shown)
+    {
+        int x0 = Mathf.Max(0, Mathf.FloorToInt(window.xMin - shown.xMin)), x1 = Mathf.Min(width, Mathf.CeilToInt(window.xMax - shown.xMin));
+        int y0 = Mathf.Max(0, Mathf.FloorToInt(window.yMin - shown.yMin)), y1 = Mathf.Min(height, Mathf.CeilToInt(window.yMax - shown.yMin));
+        for (int y = y0; y < y1; y++)
+        {
+            int row = (height - 1 - y) * width * 4;   // rows come bottom first
+            for (int x = x0; x < x1; x++)
+            {
+                int a = row + x * 4 + 3;
+                if (pixels[a] == 0)
+                    pixels[a] = 1;
+            }
+        }
+    }
+
     private void Arrived(FloatingWindow w, AsyncGPUReadbackRequest request, UnityEngine.Rect r)
     {
         w.ReadbackPending = false;
@@ -393,6 +421,7 @@ internal sealed class FloatingBoard
         byte[] pixels = request.GetData<byte>().ToArray();
         if (pixels.Length < width * height * 4)
             return;
+        Solidify(pixels, width, height, w.WindowRect, r);
         Vector2Int at = w.ToDesktop(r.min);
         byte alpha = glass ? (byte)Mathf.RoundToInt(Mathf.Clamp01(Settings.GlassOpacity.Value) * 255f) : (byte)255;
         Win32Window.Present(w.Handle, pixels, width, height, at.x, at.y, alpha);

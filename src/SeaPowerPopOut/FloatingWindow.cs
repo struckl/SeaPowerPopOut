@@ -30,6 +30,7 @@ internal sealed class FloatingWindow
     /// <summary>The part of the picture this window shows: the game window and its open menus.</summary>
     public UnityEngine.Rect Shown;
     public bool ReadbackPending;
+    public bool Placed;                           // its first size is known and its place checked against the monitors
     public bool Dirty = true;
     /// <summary>Size factor for the monitor's Windows scaling, relative to the monitor windows first open on.</summary>
     public float Zoom = 1f;
@@ -215,6 +216,15 @@ internal sealed class FloatingWindow
         board.Remember(this);
     }
 
+    public bool Maximized => restorePlace.HasValue;
+
+    /// <summary>Moved or resized by hand (more than a jitter of the mouse): no longer maximized.</summary>
+    private void LeaveMaximized(Native.POINT cursor)
+    {
+        if (Mathf.Abs(cursor.X - startCursor.X) + Mathf.Abs(cursor.Y - startCursor.Y) > 4)
+            restorePlace = null;
+    }
+
     /// <summary>Goes on with a drag that began on the main screen (the window was dragged out of the game).</summary>
     public void ContinueDrag()
     {
@@ -262,7 +272,6 @@ internal sealed class FloatingWindow
     private void Begin(Mode next)
     {
         mode = next;
-        restorePlace = null;                      // moved or resized by hand: no longer maximized
         startCursor = Win32Window.Cursor();
         startPlace = Place;
         startSize = WindowRect.size;
@@ -279,6 +288,7 @@ internal sealed class FloatingWindow
 
     private void DragTo(Native.POINT cursor)
     {
+        LeaveMaximized(cursor);
         var wanted = new Vector2Int(startPlace.x + cursor.X - startCursor.X, startPlace.y + cursor.Y - startCursor.Y);
         Place = DesktopSnap.Move(board.Windows, this, wanted, cursor);
         Vector2Int at = ToDesktop(Shown.min);
@@ -287,6 +297,7 @@ internal sealed class FloatingWindow
 
     private void ResizeTo(Native.POINT cursor)
     {
+        LeaveMaximized(cursor);
         float dx = cursor.X - startCursor.X, dy = cursor.Y - startCursor.Y;
         var r = UnityEngine.Rect.MinMaxRect(
             startPlace.x + ((edges & 1) != 0 ? dx : 0f), startPlace.y + ((edges & 4) != 0 ? dy : 0f),

@@ -115,6 +115,16 @@ internal static class DesktopSnap
     private static bool OnSome(float x, float y, List<Native.RECT> areas) =>
         areas.Exists(a => x >= a.Left && x < a.Right && y >= a.Top && y < a.Bottom);
 
+    /// <summary>A window's place, kept off empty space: pushed onto the monitor at its top left corner when it hangs out.</summary>
+    public static Vector2Int Keep(Vector2Int place, Vector2 size)
+    {
+        var r = new UnityEngine.Rect(place.x, place.y, size.x, size.y);
+        if (Covered(r, Win32Window.WorkAreas()))
+            return place;
+        Vector2 p = Inside(r, Win32Window.WorkAreaAt(new Native.POINT { X = place.x, Y = place.y }));
+        return new Vector2Int(Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.y));
+    }
+
     /// <summary>The window pushed inside one monitor (its top left corner, when it is bigger than the monitor).</summary>
     private static Vector2 Inside(UnityEngine.Rect r, Native.RECT a) => new Vector2(
         Mathf.Max(a.Left, Mathf.Min(r.x, a.Right - r.width)),

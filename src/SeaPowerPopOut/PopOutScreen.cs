@@ -391,7 +391,7 @@ internal sealed partial class PopOutScreen : RigHost
     private static void Remember(GameWindow window)
     {
         object content = window.DataContext;
-        if (content == null || window.Maximized)
+        if (content == null || window.Maximized || (Instance?.board?.IsMaximized(window) ?? false))
             return;
         Layout.SetPlacement(Kind(content), new SmartWindows.SavedLayout
         {
@@ -569,10 +569,27 @@ internal sealed partial class PopOutScreen : RigHost
             var opened = new RoutedEventHandler((sender, args) => Instance?.OverlayOpened(sender as UIElement));
             EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, opened, true);
             EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, opened, true);
+            EventManager.RegisterClassHandler(typeof(MenuItem), MenuItem.SubmenuOpenedEvent,
+                new RoutedEventHandler((sender, args) => Instance?.SubmenuOpened(sender as MenuItem)), true);
         }
         catch (Exception ex)
         {
             Rig.Log.Warn($"Tooltips and context menus may be cut off at the edge of a popped-out window: {ex.Message}");
+        }
+    }
+
+    /// <summary>A sub menu of a menu on the pop-out screen opened: its popup is shown with the window.</summary>
+    private void SubmenuOpened(MenuItem item)
+    {
+        try
+        {
+            if (item != null && root != null && ReferenceEquals(item.View, root.View)
+                && SmartWindows.VisualSearch.First<Popup>(item, budget: 200) is Popup popup)
+                cutOut.TrackOverlay(popup);
+        }
+        catch (Exception ex)
+        {
+            Rig.Log.Debug($"sub menu: {ex.Message}");
         }
     }
 
