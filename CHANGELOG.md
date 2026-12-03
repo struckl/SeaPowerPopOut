@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: a window closed without being moved could reopen almost off the left edge of the screen: the game parks a closing window off screen, and window memory took that as its place.
 - New: the World View (the 3D inset over the full map) pops out like the other windows: a live 3D window anywhere on the desktop, also on another monitor. Turn, zoom and click into it as on the main screen; the map keeps the main screen.
 - New: setting World View rate (default 30 per second, also in the Options tab): how often the popped-out World View shows a new frame.
 - Not with desktop mode or with the game's own World View monitor option: then the World View stays where the game puts it.
