@@ -80,7 +80,7 @@ internal sealed partial class PopOutScreen
         Native.RECT game = Win32Window.GameWindowRect();
         if (c.X >= game.Left && c.X < game.Right && c.Y >= game.Top && c.Y < game.Bottom)
             return;
-        object content = window.DataContext;
+        object content = ItemOf(window);
         string kind = Kind(content);
         if (content == null || StaysHome(kind))
             return;

@@ -314,7 +314,30 @@ internal sealed partial class PopOutScreen : RigHost
     }
 
     /// <summary>True unless the window's content lives on the pop-out screen (where <see cref="Layout"/> places it).</summary>
-    internal bool OnMainScreen(GameWindow window) => host == null || !host.Windows.Contains(window.DataContext);
+    internal bool OnMainScreen(GameWindow window) => host == null || !host.Windows.Contains(ItemOf(window));
+
+    /// <summary>
+    /// The item a window stands for in its host's Windows list. Most game windows carry it as their DataContext; the
+    /// World View's window carries the game's main view model instead, and its item sits on the content holder the host
+    /// made for it, a few levels up.
+    /// </summary>
+    internal object ItemOf(GameWindow window)
+    {
+        object context = window.DataContext;
+        if (InAHost(context))
+            return context;
+        int budget = 12;
+        for (DependencyObject d = VisualTreeHelper.GetParent(window); d != null && budget-- > 0; d = VisualTreeHelper.GetParent(d))
+        {
+            object held = d is ContentPresenter presenter ? presenter.Content : d is ContentControl control ? control.Content : null;
+            if (held != null && InAHost(held))
+                return held;
+        }
+        return context;
+    }
+
+    private bool InAHost(object item) =>
+        item != null && ((host != null && host.Windows.Contains(item)) || (MainHost != null && MainHost.Windows.Contains(item)));
 
     /// <summary>
     /// A window finished loading on either screen. Windows of the main host get a pop-out button, windows on the
@@ -325,9 +348,15 @@ internal sealed partial class PopOutScreen : RigHost
         try
         {
             CornerResize.Attach(window);
-            object content = window.DataContext;
-            if (content == null || StaysHome(Kind(content)) || !TopLevel(window))
+            object content = ItemOf(window);
+            if (content == null || !TopLevel(window))
                 return;
+            if (StaysHome(Kind(content)))
+            {
+                if (WorldViewOut.IsWorldView(Kind(content)))
+                    Rig.Log.Info($"World View stays on the main screen ({WorldViewOut.WhyHome()}).");
+                return;
+            }
             // A window's content sits in exactly one of the two hosts (Move takes it out of one before adding it to
             // the other), so membership says which screen the window is on.
             bool popped = host != null && host.Windows.Contains(content);
@@ -336,6 +365,8 @@ internal sealed partial class PopOutScreen : RigHost
 
             AddButton(window, popped);
             AddEntries(window, popped);
+            if (WorldViewOut.IsWorldView(Kind(content)))
+                Rig.Log.Info(popped ? "World View loaded on the pop-out screen." : "World View: pop-out entry added.");
             if (!popped)
                 HookDragOut(window);
             else
@@ -363,7 +394,7 @@ internal sealed partial class PopOutScreen : RigHost
         string label = popped ? "Back to the main screen" : "Pop out into a window of its own";
         SmartWindows.TitleMenu.Set(window, "popout", 0, label, popped ? InIcon : OutIcon, anchor =>
         {
-            object content = window.DataContext;
+            object content = ItemOf(window);
             // Not while the click is still being routed through the window that's about to be unloaded.
             deferred.Enqueue(() => Move(content, toPopOut: !popped, remember: true));
         });
@@ -427,7 +458,7 @@ internal sealed partial class PopOutScreen : RigHost
 
     private static void Remember(GameWindow window)
     {
-        object content = window.DataContext;
+        object content = Instance?.ItemOf(window) ?? window.DataContext;
         if (content == null || window.Maximized || (Instance?.board?.IsMaximized(window) ?? false))
             return;
         Layout.SetPlacement(Kind(content), new SmartWindows.SavedLayout

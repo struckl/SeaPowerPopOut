@@ -42,6 +42,12 @@ internal static class WorldViewOut
     public static bool Allowed =>
         Rig.Hooks.IsActive(Patches.WorldViewFeature) && !DesktopMode.On && !(DesktopGame.Vm?.WorldViewDetached ?? false);
 
+    /// <summary>Why the World View may not pop out now, for the log.</summary>
+    public static string WhyHome() =>
+        !Rig.Hooks.IsActive(Patches.WorldViewFeature) ? "its hooks are not in place"
+        : DesktopMode.On ? "desktop mode is on"
+        : "the game shows it on another monitor";
+
     public static bool IsWorldView(string kind) => kind == GameWindows.WorldViewModel;
 
     /// <summary>The mouse belongs to the 3D world of the popped-out World View this frame.</summary>

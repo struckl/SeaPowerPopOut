@@ -302,7 +302,7 @@ internal sealed class FloatingBoard
 
     private void Add(GameWindow window)
     {
-        string kind = window.DataContext?.GetType().Name ?? "";
+        string kind = (PopOutScreen.Instance?.ItemOf(window) ?? window.DataContext)?.GetType().Name ?? "";
         var w = new FloatingWindow(this, window, kind, StartPlace(kind));
         if (!w.Alive)
         {
@@ -378,7 +378,7 @@ internal sealed class FloatingBoard
         float zoom = Win32Window.DpiAt(new Native.POINT { X = centre.x, Y = centre.y }) / baseDpi;
         if (Mathf.Abs(zoom - w.Zoom) < 0.01f)
             return;
-        if (!(items.ItemContainerGenerator.ContainerFromItem(w.Window.DataContext) is FrameworkElement container))
+        if (!(items.ItemContainerGenerator.ContainerFromItem(PopOutScreen.Instance?.ItemOf(w.Window) ?? w.Window.DataContext) is FrameworkElement container))
             return;
         container.LayoutTransform = Mathf.Abs(zoom - 1f) < 0.01f ? null : new ScaleTransform(zoom, zoom);
         w.Zoom = zoom;
