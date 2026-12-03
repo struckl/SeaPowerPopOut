@@ -19,6 +19,7 @@ Pops the game's windows out into windows of their own that move freely over ever
 
 - A pop-out mark in the title bar turns a game window into a window of its own: drag it anywhere, across monitors or over the game, like any Windows window.
 - Works for the formation manager, message log, camera controls, unit status, sensor and doctrine windows.
+- The World View (the 3D inset over the full map) pops out too: a live 3D window you can turn, zoom and click into.
 - Popped-out windows snap to each other and to the monitor edges (Shift moves one freely) and resize at their edges, beyond the game's maximum.
 - Drag a window out of the game to pop it; double-click its title bar to maximize it on its monitor.
 - Layouts: save and load sets of popped-out windows (title bar menu > Layouts).
@@ -51,6 +52,7 @@ Manual install: put `SeaPowerPopOut.dll` and `_info.ini` into `<Sea Power>\Sea P
 | 1. General > Enable window memory | on | master switch for every Smart Windows feature (needs a restart) |
 | 2. Pop-out screen > Monitor | 0 | where a window first opens: 0 = first monitor the game does not use; 1 = the game's; 2, 3 = the next ones |
 | 2. Pop-out screen > Refresh rate | 15 | new content per second in popped-out windows (5-60) |
+| 2. Pop-out screen > World View rate | 30 | frames per second of the popped-out World View (5-60) |
 | 2. Pop-out screen > Hide or show key / Glass mode key | Ctrl+Shift+P / G | hotkeys |
 | 2. Pop-out screen > Drag out to pop | on | drag a window out of the game to pop it |
 | 2. Pop-out screen > Always on top | on | windows stay above other programs while you are in the game |
@@ -64,6 +66,7 @@ Manual install: put `SeaPowerPopOut.dll` and `_info.ini` into `<Sea Power>\Sea P
 ## Needs to know
 
 - Works with one monitor too: popped-out windows then float over the game.
+- The World View pops out only with the map on the full screen, without desktop mode, and not while the game puts the World View on another monitor itself.
 - Exclusive fullscreen with a second monitor can freeze the world view: use borderless windowed (Options > Graphics).
 - No game files are changed. Uninstall by unsubscribing or deleting the folder.
 

@@ -34,6 +34,14 @@ internal sealed class FloatingWindow
     public bool Dirty = true;
     /// <summary>Size factor for the monitor's Windows scaling, relative to the monitor windows first open on.</summary>
     public float Zoom = 1f;
+    /// <summary>The game's World View: the world part of it takes the mouse for the 3D view (<see cref="WorldViewOut"/>).</summary>
+    public readonly bool HoldsWorld;
+    /// <summary>The World View's 3D picture in the picture's pixels, this frame (empty for other windows).</summary>
+    public UnityEngine.Rect WorldRect;
+    /// <summary>The World View's 3D picture element, found once.</summary>
+    public SeapowerUI.Pip3DView WorldView;
+    /// <summary>The last picture read back for this window (reused while the size stays).</summary>
+    public byte[] Pixels;
 
     private bool leaveWatched;
     private Mode mode;
@@ -50,6 +58,7 @@ internal sealed class FloatingWindow
         Window = window;
         Kind = kind;
         Place = place;
+        HoldsWorld = WorldViewOut.IsWorldView(kind);
         Handle = Win32Window.Create("R.A.T.S. Pop-Out Windows", OnMessage);
     }
 
@@ -69,7 +78,43 @@ internal sealed class FloatingWindow
     public Vector2Int ToDesktop(Vector2 picture) =>
         new Vector2Int(Place.x + Mathf.RoundToInt(picture.x - WindowRect.xMin), Place.y + Mathf.RoundToInt(picture.y - WindowRect.yMin));
 
+    /// <summary>The pointer as a point of the picture, wherever it is.</summary>
+    public Vector2 PictureAtCursor() => ToPicture(LocalCursor());
+
     private IntPtr OnMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        // The World View's 3D picture: its mouse goes on to the game.
+        bool world = HoldsWorld && mode == Mode.None && WorldViewOut.Message(this, msg, wParam, lParam);
+        return world || OnPointer(msg, wParam, lParam) || OnButton(msg, Win32Window.PointOf(lParam)) || OnKey(msg, wParam)
+            ? IntPtr.Zero : OnWindow(hwnd, msg, wParam, lParam);
+    }
+
+    /// <summary>Pointer moves, the wheel and the end of a drag. True = handled.</summary>
+    private bool OnPointer(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        switch (msg)
+        {
+            case Win32Window.WM_MOUSEMOVE:
+                MouseMoved(Win32Window.PointOf(lParam));
+                return true;
+            case Win32Window.WM_MOUSEWHEEL:
+                Wheel(Win32Window.PointOf(lParam), Win32Window.WheelDelta(wParam));
+                return true;
+            case Win32Window.WM_MOUSELEAVE:
+                leaveWatched = false;
+                if (mode == Mode.None)
+                    board.View?.MouseMove(FarAway, FarAway);
+                return true;
+            case Win32Window.WM_CAPTURECHANGED:
+                EndMode();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Hit test, activation and cursor; anything else as Windows does it.</summary>
+    private IntPtr OnWindow(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
         switch (msg)
         {
@@ -84,22 +129,9 @@ internal sealed class FloatingWindow
             case Win32Window.WM_SETCURSOR:
                 Win32Window.ShowCursor(CursorFor(EdgesAt(ToPicture(LocalCursor()))));
                 return new IntPtr(1);
-            case Win32Window.WM_MOUSEMOVE:
-                MouseMoved(Win32Window.PointOf(lParam));
-                return IntPtr.Zero;
-            case Win32Window.WM_MOUSEWHEEL:
-                Wheel(Win32Window.PointOf(lParam), Win32Window.WheelDelta(wParam));
-                return IntPtr.Zero;
-            case Win32Window.WM_MOUSELEAVE:
-                leaveWatched = false;
-                if (mode == Mode.None)
-                    board.View?.MouseMove(FarAway, FarAway);
-                return IntPtr.Zero;
-            case Win32Window.WM_CAPTURECHANGED:
-                EndMode();
-                return IntPtr.Zero;
+            default:
+                return Win32Window.DefWindowProc(hwnd, msg, wParam, lParam);
         }
-        return OnButton(msg, Win32Window.PointOf(lParam)) || OnKey(msg, wParam) ? IntPtr.Zero : Win32Window.DefWindowProc(hwnd, msg, wParam, lParam);
     }
 
     private bool OnButton(uint msg, Native.POINT local)

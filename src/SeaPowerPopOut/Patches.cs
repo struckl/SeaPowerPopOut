@@ -65,6 +65,13 @@ internal static class Patches
         Rig.Hooks.Add("Pointer", HookStage.AfterNoesis, "on a monitor of another height than the game's the mouse sits off", optional: true)
             .Hook("NoesisView", "MousePosition", Type.EmptyTypes, typeof(Patches), postfix: nameof(MousePosition));
 
+        // The World View as a popped-out window (see WorldViewOut): the game re-adds it to the main screen every frame and
+        // maps the mouse into the 3D view from the main screen only. Without these hooks it stays on the main screen.
+        if (WorldViewHooks)
+            Rig.Hooks.Add(WorldViewFeature, HookStage.AfterNoesis, "the World View stays on the main screen", optional: true)
+                .Hook("SeapowerUI.ViewModels.MainGameViewModel", "SyncWorldViewWindow", Type.EmptyTypes, typeof(Patches), prefix: nameof(SyncWorldView), postfix: nameof(SyncedWorldView))
+                .Hook("SeapowerUI.Pip3DView", "RemapMouse", new[] { typeof(Vector3) }, typeof(Patches), prefix: nameof(RemapMouse));
+
         // A text field of a popped-out window takes the keyboard by making its window the active one; Unity then tells
         // every view the game lost the focus, and a view that lost it ignores keys. The pop-out view stays active while
         // one of its windows has the keyboard. Without this hook typing into popped-out windows does nothing.
@@ -106,6 +113,25 @@ internal static class Patches
         if (!focused && !Rig.Mod.Quitting)
             PopOutScreen.Instance?.KeepTyping(__instance);
     }
+
+    /// <summary>The World View hooks' feature name: only with them in place does the World View get a pop-out mark.</summary>
+    public const string WorldViewFeature = "World View window";
+
+    // The game's World View field must be there too; checked once, before the hooks are declared.
+    private static bool WorldViewHooks =>
+        AccessTools.Field(typeof(SeapowerUI.ViewModels.MainGameViewModel), "_worldViewWindow") != null;
+
+    private static bool SyncWorldView(SeapowerUI.ViewModels.MainGameViewModel __instance) =>
+        Rig.Mod.Quitting || WorldViewOut.SyncPrefix(__instance);
+
+    private static void SyncedWorldView(SeapowerUI.ViewModels.MainGameViewModel __instance)
+    {
+        if (!Rig.Mod.Quitting)
+            WorldViewOut.SyncPostfix(__instance);
+    }
+
+    private static bool RemapMouse(Vector3 mousePos, ref Vector3 __result) =>
+        Rig.Mod.Quitting || WorldViewOut.Remap(mousePos, ref __result);
 
     private static bool GetTabIndex(object __instance, ref int __result) => FormationTabs.Get(__instance, ref __result);
 

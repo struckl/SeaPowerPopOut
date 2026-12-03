@@ -27,4 +27,15 @@ internal static class GameMouse
         if (Singleton<CameraManager>.InstanceExists())
             Singleton<CameraManager>.Instance.setMouseInteractionFlag(false);
     }
+
+    /// <summary>
+    /// Runs after the game decided where the mouse is: this frame it belongs to the 3D world (the pointer is over the
+    /// popped-out World View, which the game cannot see), as over its own World View on the main screen.
+    /// </summary>
+    public static void GiveToWorld(MouseControlState state)
+    {
+        MouseState(state) = MouseControlState.State.All;
+        if (Singleton<CameraManager>.InstanceExists())
+            Singleton<CameraManager>.Instance.setMouseInteractionFlag(true);
+    }
 }

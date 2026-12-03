@@ -31,7 +31,7 @@ internal sealed class FloatingBoard
     private float baseDpi = 96f;
     private bool topmost;
     private float nextTopmostCheck;
-    private float nextRefresh;
+    private float nextRefresh, nextWorldRefresh;
     private bool drawnSinceRefresh;
     private bool hidden, glass;
 
@@ -77,6 +77,17 @@ internal sealed class FloatingBoard
 
     public bool IsFloating(GameWindow window) => windows.Exists(w => ReferenceEquals(w.Window, window));
 
+    /// <summary>The floating window that holds the game's World View, if it is popped out and shown.</summary>
+    public FloatingWindow WorldHolder() => hidden ? null : windows.Find(w => w.HoldsWorld && w.Alive);
+
+    /// <summary>Where the World View's 3D picture is in the picture this frame (its element is looked up once).</summary>
+    private static void FindWorld(FloatingWindow w)
+    {
+        if (w.WorldView == null || !w.WorldView.IsLoaded)
+            w.WorldView = SmartWindows.VisualSearch.First<SeapowerUI.Pip3DView>(w.Window);
+        w.WorldRect = ScreenCutOut.Bounds(w.WorldView) ?? default;
+    }
+
     /// <summary>
     /// Once a frame, after the game drew: windows come and go with the game windows, the picture is laid out, and
     /// every window whose part changed asks the graphics card for its pixels.
@@ -92,10 +103,20 @@ internal sealed class FloatingBoard
         bool refresh = Time.unscaledTime >= nextRefresh;
         if (refresh)
             nextRefresh = Time.unscaledTime + 1f / Mathf.Max(1f, Mathf.Round(Settings.RefreshRate.Value));
+        // The World View's 3D picture changes every frame: its window has a rate of its own.
+        bool worldRefresh = Time.unscaledTime >= nextWorldRefresh;
+        if (worldRefresh)
+            nextWorldRefresh = Time.unscaledTime + 1f / Mathf.Max(1f, Mathf.Round(Settings.WorldViewRate.Value));
         foreach (FloatingWindow w in windows)
         {
             if (!w.Alive)
                 continue;
+            if (w.HoldsWorld)
+            {
+                FindWorld(w);
+                if (worldRefresh)
+                    w.Dirty = true;
+            }
             UnityEngine.Rect shown = Union(w, overlays);
             if (shown != w.Shown)
             {
@@ -476,9 +497,14 @@ internal sealed class FloatingBoard
         if (!w.Alive || request.hasError || hidden)
             return;
         int width = (int)r.width, height = (int)r.height;
-        byte[] pixels = request.GetData<byte>().ToArray();
-        if (pixels.Length < width * height * 4)
+        // One buffer per window, kept while its size stays: the World View arrives up to 60 times a second.
+        Unity.Collections.NativeArray<byte> data = request.GetData<byte>();
+        if (data.Length < width * height * 4)
             return;
+        if (w.Pixels == null || w.Pixels.Length != data.Length)
+            w.Pixels = new byte[data.Length];
+        data.CopyTo(w.Pixels);
+        byte[] pixels = w.Pixels;
         Solidify(pixels, width, height, w.WindowRect, r);
         Vector2Int at = w.ToDesktop(r.min);
         byte alpha = glass ? (byte)Mathf.RoundToInt(Mathf.Clamp01(Settings.GlassOpacity.Value) * 255f) : (byte)255;

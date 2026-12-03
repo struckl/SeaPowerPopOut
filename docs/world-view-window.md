@@ -1,6 +1,6 @@
 # Plan: the World View as a popped-out window
 
-State: planned 2026-12-02, nothing built yet.
+State: built 2026-12-03 (not yet run in the game). Step 1, the input test, is the first row of the VM test round.
 
 ## Why
 
@@ -19,7 +19,7 @@ State: planned 2026-12-02, nothing built yet.
 
 | Piece | Today | Change |
 |---|---|---|
-| 3D picture | Desktop mode draws the world cameras into a texture (`WorldViewTexture`), `Pip3DView.OnRender` paints it | Same path, also live while the World View is popped out (Desktop mode off too) |
+| 3D picture | The game draws the 3D world into its own pip image, which `Pip3DView` paints | Nothing to do: the picture moves with the window (found while building; the desktop-mode texture is not needed) |
 | Window chrome | The World View is a normal game window (`WorldViewModel`) | Pops out to the pop-out screen like the others: the game's own title bar, frame, menus |
 | Desktop window | `FloatingBoard` reads its picture back (`AsyncGPUReadback`) and shows it (`UpdateLayeredWindow`) at Refresh rate (15/s) | The window holding the World View gets its own rate (new setting, default 30/s, up to the game's frame rate); only its rectangle is read back |
 | Mouse to the world | `MouseHandedToWorld` / `RemapMouse` use the World View's rectangle on the game screen | Use the floating window's rectangle on the desktop; mouse buttons and wheel go on to the game (see Risks) |

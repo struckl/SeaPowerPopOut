@@ -218,6 +218,28 @@ internal static class Win32Window
         return ok;
     }
 
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr hwnd, ref Native.POINT p);
+
+    /// <summary>Queues a message for the game's own window, as if it came from Windows (the World View's mouse).</summary>
+    public static void PostToGame(uint msg, IntPtr wParam, IntPtr lParam) => PostMessage(Native.MainWindow, msg, wParam, lParam);
+
+    /// <summary>A mouse message for the game's window at the pointer, in that window's client pixels.</summary>
+    public static void PostToGameAtCursor(uint msg, IntPtr wParam)
+    {
+        Native.POINT p = Cursor();
+        ScreenToClient(Native.MainWindow, ref p);
+        PostToGame(msg, wParam, new IntPtr((p.X & 0xFFFF) | ((p.Y & 0xFFFF) << 16)));
+    }
+
+    /// <summary>A mouse button (0 left, 1 right, 2 middle, as Unity counts) is held right now.</summary>
+    public static bool ButtonHeld(int button)
+    {
+        const int VK_LBUTTON = 0x01, VK_RBUTTON = 0x02, VK_MBUTTON = 0x04;
+        int key = button == 0 ? VK_LBUTTON : button == 1 ? VK_RBUTTON : VK_MBUTTON;
+        return (GetAsyncKeyState(key) & 0x8000) != 0;
+    }
+
     public static void Capture(IntPtr hwnd) => SetCapture(hwnd);
 
     public static void Release() => ReleaseCapture();

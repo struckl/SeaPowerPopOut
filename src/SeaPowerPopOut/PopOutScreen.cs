@@ -28,9 +28,13 @@ internal sealed partial class PopOutScreen : RigHost
 {
     internal static PopOutScreen Instance => (PopOutScreen)Rig.Mod.Host;
 
-    // The map and its 3D inset stay on the main screen: they lean on its layout, and the game has its own options
-    // to put the map or the world view on another monitor.
-    private static readonly HashSet<string> StayHome = new HashSet<string> { SmartWindows.GameWindows.MapViewModel, SmartWindows.GameWindows.WorldViewModel };
+    // The map stays on the main screen: it leans on its layout, and the game has its own option to put it on another
+    // monitor. The World View (its 3D inset) may pop out, except where WorldViewOut says no.
+    private static bool StaysHome(string kind) =>
+        kind == SmartWindows.GameWindows.MapViewModel || (WorldViewOut.IsWorldView(kind) && !WorldViewOut.Allowed);
+
+    // The World View the game just put on the main screen, already queued to move over.
+    private object worldViewQueued;
 
     private const float SaveInterval = 3f;
     private const int UpdateErrorsLogged = 3;          // the floating windows update every frame: an error is not logged each time
@@ -131,11 +135,15 @@ internal sealed partial class PopOutScreen : RigHost
     private void LateUpdate()
     {
         if (host == null || board == null)
+        {
+            WorldViewOut.Update(null);
             return;
+        }
         try
         {
             board.Update(cutOut.Current(), cutOut.Overlays());
             board.KeepOnTop(Settings.OnTop.Value);
+            WorldViewOut.Update(board);
         }
         catch (Exception ex)
         {
@@ -190,7 +198,7 @@ internal sealed partial class PopOutScreen : RigHost
             {
                 if (MainHost == null)
                     return;
-                foreach (object content in MainHost.Windows.Where(w => Layout.IsPopped(Kind(w)) && !StayHome.Contains(Kind(w))).ToList())
+                foreach (object content in MainHost.Windows.Where(w => Layout.IsPopped(Kind(w)) && !StaysHome(Kind(w))).ToList())
                     Move(content, toPopOut: true, remember: false);
             });
         }
@@ -240,7 +248,7 @@ internal sealed partial class PopOutScreen : RigHost
             if (host != null && host.Windows.Contains(content))
                 return false;                         // already open on the pop-out screen
             string kind = Kind(content);
-            if (!Layout.IsPopped(kind) || StayHome.Contains(kind) || !Open())
+            if (!Layout.IsPopped(kind) || StaysHome(kind) || !Open())
                 return true;
             CopyNewResources();
             AddTo(host, content);
@@ -278,6 +286,33 @@ internal sealed partial class PopOutScreen : RigHost
         }
     }
 
+    /// <summary>The pop-out screen holds this window's content.</summary>
+    internal bool HoldsPopped(object content) => host != null && host.Windows.Contains(content);
+
+    /// <summary>The game stopped showing a popped-out window it manages itself (the World View): it leaves our screen.</summary>
+    internal void DropPopped(object content)
+    {
+        host.Windows.Remove(content);
+        WindowHostCommands.CloseWindowCommand.UpdateCanExecute();
+        Rig.Log.Debug($"{Kind(content)} closed by the game on the pop-out screen");
+    }
+
+    /// <summary>
+    /// A window the game put on the main screen by itself (the World View) that is remembered as popped out moves over,
+    /// once the click or frame that added it is done.
+    /// </summary>
+    internal void PopOutFromMain(object content)
+    {
+        if (ReferenceEquals(worldViewQueued, content) || MainHost == null || !MainHost.Windows.Contains(content))
+            return;
+        worldViewQueued = content;
+        deferred.Enqueue(() =>
+        {
+            worldViewQueued = null;
+            Move(content, toPopOut: true, remember: false);
+        });
+    }
+
     /// <summary>True unless the window's content lives on the pop-out screen (where <see cref="Layout"/> places it).</summary>
     internal bool OnMainScreen(GameWindow window) => host == null || !host.Windows.Contains(window.DataContext);
 
@@ -291,7 +326,7 @@ internal sealed partial class PopOutScreen : RigHost
         {
             CornerResize.Attach(window);
             object content = window.DataContext;
-            if (content == null || StayHome.Contains(Kind(content)) || !TopLevel(window))
+            if (content == null || StaysHome(Kind(content)) || !TopLevel(window))
                 return;
             // A window's content sits in exactly one of the two hosts (Move takes it out of one before adding it to
             // the other), so membership says which screen the window is on.
@@ -512,14 +547,19 @@ internal sealed partial class PopOutScreen : RigHost
         appliedScale = s;
     }
 
-    /// <summary>Over a floating window the mouse belongs to the UI, not to the map or the world under it.</summary>
+    /// <summary>
+    /// Over a floating window the mouse belongs to the UI, not to the map or the world under it; over the 3D picture of
+    /// the popped-out World View it belongs to the world.
+    /// </summary>
     internal void ClaimMouse(MouseControlState state)
     {
         if (board == null)
             return;
         try
         {
-            if (board.Owns(Native.OwnWindowUnderCursor()))
+            if (WorldViewOut.Active)
+                GameMouse.GiveToWorld(state);
+            else if (board.Owns(Native.OwnWindowUnderCursor()))
                 GameMouse.ClaimForUi(state);
         }
         catch (Exception ex)
@@ -531,6 +571,8 @@ internal sealed partial class PopOutScreen : RigHost
     private void TearDownScreen()
     {
         deferred.Clear();
+        worldViewQueued = null;
+        WorldViewOut.Reset();
         try
         {
             unitMenu?.Return();

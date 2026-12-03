@@ -16,6 +16,7 @@ internal static class Settings
     public static ConfigEntry<bool> OnTop;
     public static ConfigEntry<bool> Snap;
     public static ConfigEntry<float> RefreshRate;       // whole numbers, as Monitor
+    public static ConfigEntry<float> WorldViewRate;     // whole numbers, as Monitor
     public static ConfigEntry<bool> DragOut;
     public static ConfigEntry<KeyboardShortcut> HideKey;
     public static ConfigEntry<KeyboardShortcut> GlassKey;
@@ -50,6 +51,10 @@ internal static class Settings
         RefreshRate = file.Bind("2. Pop-out screen", "Refresh rate", 15f,
             new ConfigDescription("How often a popped-out window shows what the game drew new, per second. Moving and " +
                                   "resizing stay smooth at any rate; higher costs a little more frame time.",
+                                  new AcceptableValueRange<float>(5f, 60f)));
+        WorldViewRate = file.Bind("2. Pop-out screen", "World View rate", 30f,
+            new ConfigDescription("How often the popped-out World View (the 3D picture) shows a new frame, per second. " +
+                                  "Higher is smoother and costs more frame time.",
                                   new AcceptableValueRange<float>(5f, 60f)));
         DragOut = file.Bind("2. Pop-out screen", "Drag out to pop", true,
             "Drag a window by its title bar out of the game's window (onto another monitor) and it pops out there.");

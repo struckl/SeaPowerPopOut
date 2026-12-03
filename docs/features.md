@@ -6,6 +6,11 @@ Everything the mod does, in full. The short list is in the [README](../README.md
 
 - A pop-out mark in the title bar, left of the X, opens a menu with "Pop out to monitor" and "Back to the main screen".
 - It works for the formation manager, message log, camera controls, unit status, sensor and doctrine windows.
+- The World View (the 3D inset over the full map) pops out too.
+  - Its 3D picture stays live (World View rate, 30 per second by default); the map keeps the main screen.
+  - Over the 3D picture the mouse belongs to the world: turn and zoom the camera, select and order as on the main screen.
+  - Not with desktop mode, and not while the game's own option shows the World View on another monitor.
+  - Closing the World View (or leaving the full map) closes the window; it pops out again the next time the World View opens.
 - Windows of other authors' mods keep their own title bar, without the pop-out menu.
 - Only the popped-out windows show on that monitor, each with a thin frame that is its resize border.
   - The desktop and other programs show through around them and take the clicks.

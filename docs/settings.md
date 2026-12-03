@@ -16,7 +16,8 @@ The mod has two config files in `<Sea Power>\BepInEx\config\`. Both are created 
 | 2. Pop-out screen | Monitor | 0 | 0 = first monitor the game does not use itself; 2 = the next one after the game's, 3 the one after that. The log lists them. |
 | 2. Pop-out screen | UI scale | 1.0 | Size of the windows there, relative to the game's UI scale |
 | 2. Pop-out screen | Unlimited window size | on | Resize beyond the game's maximum |
-| 2. Pop-out screen | See-through | on | Only the windows show; off = the whole monitor turns dark |
+| 2. Pop-out screen | Refresh rate | 15 | New content per second in popped-out windows (5-60) |
+| 2. Pop-out screen | World View rate | 30 | Frames per second of the popped-out World View (5-60); higher is smoother and costs more frame time |
 | 2. Pop-out screen | Always on top | on | Windows stay above other programs while you are in the game |
 | 2. Pop-out screen | Snap windows | on | Snapping on the pop-out monitor |
 | 3. Remembered layout | Popped-out windows, Window placement | empty | Written by the mod; clear "Popped-out windows" to bring every window back |

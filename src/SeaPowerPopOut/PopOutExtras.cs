@@ -82,7 +82,7 @@ internal sealed partial class PopOutScreen
             return;
         object content = window.DataContext;
         string kind = Kind(content);
-        if (content == null || StayHome.Contains(kind))
+        if (content == null || StaysHome(kind))
             return;
         thumb.CancelDrag();
         // The title bar lands under the pointer; the drag goes on in the window's own window once it is there.
@@ -159,7 +159,7 @@ internal sealed partial class PopOutScreen
             Layout.SetPopped(kind, true);
         }
         var back = host?.Windows.Cast<object>().Where(c => !set.Keys.Contains(Kind(c))).ToList() ?? new List<object>();
-        var outNow = MainHost?.Windows.Cast<object>().Where(c => set.Keys.Contains(Kind(c)) && !StayHome.Contains(Kind(c))).ToList() ?? new List<object>();
+        var outNow = MainHost?.Windows.Cast<object>().Where(c => set.Keys.Contains(Kind(c)) && !StaysHome(Kind(c))).ToList() ?? new List<object>();
         foreach (object content in back)
             deferred.Enqueue(() => Move(content, toPopOut: false, remember: true));
         foreach (object content in outNow)
