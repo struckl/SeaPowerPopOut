@@ -163,6 +163,12 @@ internal static class WindowMemory
         if ((!float.IsNaN(window.Width) && window.Width < MinRememberedSize)
             || (!float.IsNaN(window.Height) && window.Height < MinRememberedSize))
             return;
+        // The game parks a closing window at minus its own size, wholly off the screen; nobody can drag a window there,
+        // so such a place is not a layout (VM round 2026-12-03: Weapon Reference reopened with 25 px showing).
+        float w = float.IsNaN(window.Width) ? window.ActualWidth : window.Width;
+        float h = float.IsNaN(window.Height) ? window.ActualHeight : window.Height;
+        if (window.X + w <= 0f || window.Y + h <= 0f)
+            return;
         // A Unit Reference window with its tree hidden is narrower and further right: save it as if the tree were shown.
         float hiddenTree = UnitReferenceLayout.HiddenTreeOffset(window);
         layouts.Set(pattern, new SavedLayout
