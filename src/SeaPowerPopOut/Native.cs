@@ -50,9 +50,6 @@ internal static class Native
         return pid == Pid;
     }
 
-    /// <summary>The mouse pointer on the desktop, in screen pixels.</summary>
-    public static bool Cursor(out POINT p) => GetCursorPos(out p);
-
     /// <summary>The top-level window of this process under the mouse pointer, or zero.</summary>
     public static IntPtr OwnWindowUnderCursor()
     {

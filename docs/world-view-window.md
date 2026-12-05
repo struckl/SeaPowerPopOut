@@ -1,6 +1,6 @@
 # Plan: the World View as a popped-out window
 
-State: built 2026-12-03; VM round 2 (2026-12-05): 14 GREEN, drag-turn failed (camera axes stay at zero over the floating window), quit error. Round 3 build: the camera turn falls back to the pointer move (`WorldViewTurn`), no unload at quit.
+State: built 2026-12-03; VM round 3 (2026-12-05): 18 GREEN, 0 RED. Camera turn, zoom, live picture, layouts and quit all work; not run in the VM: click to move to a unit, desktop mode, frame time, a real second monitor.
 
 ## Why
 
