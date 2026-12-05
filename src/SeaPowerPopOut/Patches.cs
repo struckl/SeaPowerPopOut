@@ -71,6 +71,9 @@ internal static class Patches
             Rig.Hooks.Add(WorldViewFeature, HookStage.AfterNoesis, "the World View stays on the main screen", optional: true)
                 .Hook("SeapowerUI.ViewModels.MainGameViewModel", "SyncWorldViewWindow", Type.EmptyTypes, typeof(Patches), prefix: nameof(SyncWorldView), postfix: nameof(SyncedWorldView))
                 .Hook("SeapowerUI.Pip3DView", "RemapMouse", new[] { typeof(Vector3) }, typeof(Patches), prefix: nameof(RemapMouse));
+        if (WorldViewHooks)
+            Rig.Hooks.Add("World View quit", HookStage.AfterNoesis, "an error line when the game quits with the World View popped out", optional: true)
+                .Hook("SeapowerUI.Pip3DView", "OnUnloaded", null, typeof(Patches), prefix: nameof(PipUnloaded));
 
         // A text field of a popped-out window takes the keyboard by making its window the active one; Unity then tells
         // every view the game lost the focus, and a view that lost it ignores keys. The pop-out view stays active while
@@ -132,6 +135,10 @@ internal static class Patches
 
     private static bool RemapMouse(Vector3 mousePos, ref Vector3 __result) =>
         Rig.Mod.Quitting || WorldViewOut.Remap(mousePos, ref __result);
+
+    // At game quit the game's singletons answer null while they still say they exist, and the pop-out screen's teardown
+    // unloads the World View then: the game's own unload would throw. Nothing needs cleaning up at quit.
+    private static bool PipUnloaded() => !SeaPower.Singleton.Quitting && !Rig.Mod.Quitting;
 
     private static bool GetTabIndex(object __instance, ref int __result) => FormationTabs.Get(__instance, ref __result);
 

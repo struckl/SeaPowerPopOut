@@ -53,6 +53,9 @@ internal static class WorldViewOut
     /// <summary>The mouse belongs to the 3D world of the popped-out World View this frame.</summary>
     public static bool Active => holder != null && holder.Alive && (inside || pressed != 0);
 
+    /// <summary>A mouse button pressed over the world of the popped-out World View is still held (a drag that turns the camera).</summary>
+    public static bool Dragging => holder != null && holder.Alive && pressed != 0;
+
     // ---- the game's own World View sync -------------------------------------------------------------------------
 
     /// <summary>

@@ -172,6 +172,7 @@ internal sealed partial class PopOutScreen : RigHost
     {
         smartHarmony = new Harmony(Plugin.Guid);
         SmartWindows.SmartFeatures.Apply(smartHarmony);
+        WorldViewTurn.Apply(smartHarmony);
 
         // Listed here rather than at plugin load, where Unity reported only the game's monitor.
         List<Native.RECT> areas = Win32Window.WorkAreas();
