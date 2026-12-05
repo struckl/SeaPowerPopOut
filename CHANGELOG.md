@@ -2,13 +2,24 @@
 
 ## Unreleased
 
-- Fixed: a window closed without being moved could reopen almost off the left edge of the screen: the game parks a closing window off screen, and window memory took that as its place.
-- New: the World View (the 3D inset over the full map) pops out like the other windows: a live 3D window anywhere on the desktop, also on another monitor. Turn, zoom and click into it as on the main screen; the map keeps the main screen.
-- New: setting World View rate (default 30 per second, also in the Options tab): how often the popped-out World View shows a new frame.
-- Not with desktop mode or with the game's own World View monitor option: then the World View stays where the game puts it.
-- Changed: popped-out windows reuse their picture buffer instead of making a new one at every refresh (less garbage for the game to clean up).
-- Fixed: a crash in Noesis.dll during missions (Keel then held Pop-Out back at the next start). Pop-Out asked closed game windows every frame whether they were still open, which crashes once the game has torn their screen down; it now notes when a window closes or the scene changes and never asks the window itself (10 crash reports, Pop-Out 1.4.1 to 2.0.1).
-- Fixed: the title bar menu entries Glass mode, Hide / show and Maximize / restore are translated into all nine languages (2.0.1 had them in English and German only).
+## 2.1.0 - 2026-12-05 - the World View as a window of its own
+
+### For players
+
+- **World View pops out**: the 3D inset over the full map pops out like the other windows, live, anywhere on the desktop, also on another monitor.
+  - Turn, zoom and click into it as on the main screen; the map keeps the main screen.
+  - Not with desktop mode or with the game's own World View monitor option: then it stays where the game puts it.
+- **New setting World View rate**: how often the popped-out World View shows a new frame (default 30 per second, also in the Options tab).
+- **Fixed a crash in Noesis.dll during missions**: Keel then held Pop-Out back at the next start (10 crash reports, Pop-Out 1.4.1 to 2.0.1).
+  - Pop-Out asked closed game windows every frame whether they were still open; it now notes when a window closes or the scene changes.
+- **Fixed windows reopening off the left edge**: a window closed without being moved could reopen almost off screen.
+  - The game parks a closing window off screen, and window memory took that as its place.
+- **Title bar menu in all nine languages**: Glass mode, Hide / show and Maximize / restore were English and German only in 2.0.1.
+
+### Under the hood
+
+- **Less garbage**: popped-out windows reuse their picture buffer instead of making a new one at every refresh.
+- **Run in the test VM on 0.9.3 (build 261116)**: pop out, live picture, turn and zoom, close and reopen, layouts, photo mode, second mission, no errors at quit; a real second monitor was not run there.
 
 ## 2.0.1 - 2026-12-01 - a button for everything, settings in the Options menu
 
