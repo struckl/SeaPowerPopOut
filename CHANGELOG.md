@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.1 - 2026-12-27 - windows back on screen
 
 ### For players
 
