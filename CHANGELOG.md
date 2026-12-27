@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### For players
+
+- **Fixed windows opening almost off the left edge**, with only the x showing and no way to drag them.
+  - The game parks a closing window off screen, and Pop-Out had remembered that place. 2.1.0 stopped new ones; one saved before was used again at every start.
+  - Such a place is now ignored: the window opens where the game puts it, at its remembered size. Nothing to reset.
+- **Fixed windows opening off screen after a change to a narrower resolution** (e.g. 3440x1440 to 2560x1440).
+  - A window that would be mostly off screen comes wholly back, and one wider or taller than the screen is made to fit, close button included.
+
 ## 2.1.0 - 2026-12-05 - the World View as a window of its own
 
 ### For players

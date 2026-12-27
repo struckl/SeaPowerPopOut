@@ -114,15 +114,38 @@ internal static class WindowGeometry
     }
 
     /// <summary>
+    /// So little of the window is on screen at the left or top edge that its title bar cannot be grabbed. The game parks a
+    /// closing window at minus its own size, and never lets a drag or resize go past those edges: no player's choice.
+    /// </summary>
+    public static bool Parked(WinRect r) =>
+        (r.X < 0f && r.Right < MinGrabbable) || (r.Y < 0f && r.Bottom < MinGrabbable);
+
+    private const float MinGrabbable = 40f;
+
+    /// <summary>More than half of the window is off one edge of the screen.</summary>
+    public static bool MostlyOff(WinRect r, WinRect screen) =>
+        r.Y > screen.Bottom - r.H / 2f || r.X > screen.Right - r.W / 2f || r.Y < -r.H / 2f || r.X < -r.W / 2f;
+
+    /// <summary>The window moved wholly onto the screen; one bigger than the screen starts at its top left corner.</summary>
+    public static WinRect FullyOn(WinRect r, WinRect screen)
+    {
+        r.X = Math.Max(screen.X, Math.Min(r.X, screen.Right - r.W));
+        r.Y = Math.Max(screen.Y, Math.Min(r.Y, screen.Bottom - r.H));
+        return r;
+    }
+
+    /// <summary>
     /// Position of a window opened while <paramref name="alreadyOpen"/> windows of its kind are open: shifted right and
-    /// down by <paramref name="offset"/> per window already open, then kept reachable.
+    /// down by <paramref name="offset"/> per window already open, then kept reachable. A place saved at a wider
+    /// resolution can lie mostly off a narrower screen: that window comes wholly back.
     /// </summary>
     public static WinRect Cascade(WinRect saved, int alreadyOpen, float offset, WinRect screen, float minVisible, float titleHeight)
     {
-        if (alreadyOpen <= 0 || offset <= 0f)
-            return KeepReachable(saved, screen, minVisible, titleHeight);
-        float shift = offset * alreadyOpen;
-        return KeepReachable(saved.Moved(shift, shift), screen, minVisible, titleHeight);
+        float shift = alreadyOpen > 0 && offset > 0f ? offset * alreadyOpen : 0f;
+        WinRect wanted = saved.Moved(shift, shift);
+        // As wide or high as the screen: any offset would push its far end, with the close button, off the screen.
+        bool fills = wanted.W >= screen.W || wanted.H >= screen.H;
+        return fills || MostlyOff(wanted, screen) ? FullyOn(wanted, screen) : KeepReachable(wanted, screen, minVisible, titleHeight);
     }
 
     private static float BestOffset(float start, float end, IList<WinRect> others, WinRect screen, float distance, bool horizontal)

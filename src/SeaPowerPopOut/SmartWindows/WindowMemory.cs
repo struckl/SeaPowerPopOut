@@ -120,6 +120,30 @@ internal static class WindowMemory
 
     private static void Apply(GameWindow window, SavedLayout saved, int alreadyOpen)
     {
+        WinRect screen = HostArea.Of(window);
+        // A size saved at a wider resolution would leave the window's right end and its buttons off a narrower screen.
+        saved.W = FitTo(saved.W, screen.W);
+        saved.H = FitTo(saved.H, screen.H);
+        var target = new WinRect(saved.X, saved.Y,
+            float.IsNaN(saved.W) ? window.ActualWidth : saved.W, float.IsNaN(saved.H) ? window.ActualHeight : saved.H);
+
+        // Configs written before 2.1.0 can still hold the place the game parks a closing window at: the window then opens
+        // where the game puts it, with its remembered size.
+        if (WindowGeometry.Parked(target))
+            Rig.Log.Debug($"smart windows: saved place of {window.Name} is off the screen ({saved.X:0},{saved.Y:0}), not used");
+        else
+            ApplyPlace(window, target, alreadyOpen, screen);
+
+        if (!float.IsNaN(saved.W)) window.Width = saved.W;
+        if (!float.IsNaN(saved.H)) window.Height = saved.H;
+        if (saved.Maximized && alreadyOpen == 0 && window.CanResize)
+            window.Maximized = true;
+    }
+
+    private static float FitTo(float size, float available) => size > available ? available : size;
+
+    private static void ApplyPlace(GameWindow window, WinRect target, int alreadyOpen, WinRect screen)
+    {
         // The map and World View windows are anchored to the bottom / right of their (taller than the screen) container.
         // The game applies that anchor in the window's Loaded handler, right AFTER this hook ran (Window.OnInitialized is
         // the first Loaded handler), and takes the position it finds then - ours - as the "gap" to the container's edge:
@@ -129,19 +153,11 @@ internal static class WindowMemory
         bool bottom = window.AnchorBottom, right = window.AnchorRight;
         if (HostArea.ReleaseAnchors(window))
             Rig.Log.Debug($"smart windows: anchors of {window.Name} released (bottom {bottom}, right {right})");
-        WinRect screen = HostArea.Of(window);
-        float width = float.IsNaN(saved.W) ? window.ActualWidth : saved.W;
-        var target = new WinRect(saved.X, saved.Y, width, float.IsNaN(saved.H) ? window.ActualHeight : saved.H);
-
-        float minVisible = SmartSettings.AllowDragOutside.Value ? SmartSettings.MinVisiblePixels.Value : width;
+        float minVisible = SmartSettings.AllowDragOutside.Value ? SmartSettings.MinVisiblePixels.Value : target.W;
         target = WindowGeometry.Cascade(target, alreadyOpen, SmartSettings.CascadeOffset.Value, screen, minVisible, HostArea.TitleBarReach);
 
         if (!float.IsNaN(target.X)) window.X = target.X;
         if (!float.IsNaN(target.Y)) window.Y = target.Y;
-        if (!float.IsNaN(saved.W)) window.Width = saved.W;
-        if (!float.IsNaN(saved.H)) window.Height = saved.H;
-        if (saved.Maximized && alreadyOpen == 0 && window.CanResize)
-            window.Maximized = true;
     }
 
     private static void RememberMaximized(string pattern, bool maximized)
@@ -163,11 +179,10 @@ internal static class WindowMemory
         if ((!float.IsNaN(window.Width) && window.Width < MinRememberedSize)
             || (!float.IsNaN(window.Height) && window.Height < MinRememberedSize))
             return;
-        // The game parks a closing window at minus its own size, wholly off the screen; nobody can drag a window there,
-        // so such a place is not a layout (VM round 2026-12-03: Weapon Reference reopened with 25 px showing).
+        // The place the game parks a closing window at is not a layout.
         float w = float.IsNaN(window.Width) ? window.ActualWidth : window.Width;
         float h = float.IsNaN(window.Height) ? window.ActualHeight : window.Height;
-        if (window.X + w <= 0f || window.Y + h <= 0f)
+        if (WindowGeometry.Parked(new WinRect(window.X, window.Y, w, h)))
             return;
         // A Unit Reference window with its tree hidden is narrower and further right: save it as if the tree were shown.
         float hiddenTree = UnitReferenceLayout.HiddenTreeOffset(window);

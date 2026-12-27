@@ -192,20 +192,14 @@ internal static class DesktopMode
         float w = float.IsNaN(window.Width) ? window.ActualWidth : window.Width;
         float h = float.IsNaN(window.Height) ? window.ActualHeight : window.Height;
         var now = new WinRect(window.X, window.Y, w, h);
-        if (!MostlyOff(now, screen))
+        // Only a window that is mostly off the screen is moved; then all of it comes back (as far as it fits).
+        if (!WindowGeometry.MostlyOff(now, screen))
             return;
-        WinRect want = WantedOnScreen(now, screen);
-        var fixedRect = new WinRect(
-            Math.Max(screen.X, Math.Min(want.X, screen.Right - w)),
-            Math.Max(screen.Y, Math.Min(want.Y, screen.Bottom - h)), w, h);
+        WinRect fixedRect = WindowGeometry.FullyOn(WantedOnScreen(now, screen), screen);
         window.X = fixedRect.X;
         window.Y = fixedRect.Y;
         Rig.Log.Debug($"desktop mode: World View window moved onto the screen ({now.X:0},{now.Y:0} -> {fixedRect.X:0},{fixedRect.Y:0})");
     }
-
-    /// <summary>Only a window that is mostly off the screen is moved; then all of it comes back (as far as it fits).</summary>
-    private static bool MostlyOff(WinRect r, WinRect screen) =>
-        r.Y > screen.Bottom - r.H / 2f || r.X > screen.Right - r.W / 2f || r.Y < -r.H / 2f || r.X < -r.W / 2f;
 
     /// <summary>Where the active desktop wants the window, if that is on the screen; else where it is (pulled up as far as it fits).</summary>
     private static WinRect WantedOnScreen(WinRect now, WinRect screen)
