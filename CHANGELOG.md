@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 - 2026-12-28 - smooth resizing, World View without a frame cap
 
 ### For players
 
@@ -14,6 +14,7 @@
 
 ### Under the hood
 
+- **The built-in copy of R.A.T.S. Rigging is 1.1.1**
 - **Several read-backs at once for the World View**: with one at a time it showed only every second or third frame, whatever the setting said.
 - **A window that changes size under Proton is prepared hidden** and swapped in (`SteadyWindow`); on Windows nothing changes there.
   - It never covers a whole monitor: Wine makes such a window a fullscreen one, which takes clicks and focus from the game.
