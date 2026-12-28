@@ -30,10 +30,8 @@ internal static class OptionsRows
             "Drag a window by its title bar out of the game's window and it pops out there.");
         b.Check("Unlimited window size", Settings.UnlimitedSize,
             "A popped-out window can be made bigger than the game allows.");
-        b.Slider("Refresh rate", "How often a popped-out window shows new content, per second. Moving stays smooth at any rate.",
+        b.Slider("Refresh rate", "How often a popped-out window shows new content, per second. Moving stays smooth at any rate, and the World View runs at the game's own frame rate.",
             Settings.RefreshRate, 5f, 60f, 1f, v => Math.Round(v) + " / s");
-        b.Slider("World View rate", "How often the popped-out World View (3D) shows a new frame, per second. Higher is smoother, costs more frame time.",
-            Settings.WorldViewRate, 5f, 60f, 1f, v => Math.Round(v) + " / s");
         b.Slider("Size", "Size of the popped-out windows next to the game's own UI scale.",
             Settings.Scale, 0.5f, 3f, 0.05f, v => Math.Round(v * 100) + "%");
         b.Slider("Glass mode opacity", "How solid the windows are in glass mode.",

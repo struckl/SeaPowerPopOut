@@ -9,7 +9,7 @@ namespace SeaPowerPopOut;
 /// alpha. Fully transparent pixels let the mouse through to whatever lies below, so only the game window and its open
 /// menus take clicks. Created on Unity's main thread, whose message loop also runs this window's messages.
 /// </summary>
-internal static class Win32Window
+internal static partial class Win32Window
 {
     public delegate IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 
@@ -68,7 +68,7 @@ internal static class Win32Window
     private const uint ULW_ALPHA = 2;
     private const byte AC_SRC_OVER = 0, AC_SRC_ALPHA = 1;
     private const uint TME_LEAVE = 2;
-    private const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
+    private const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010, SWP_SHOWWINDOW = 0x0040;
     private static readonly IntPtr HWND_TOP = IntPtr.Zero, HWND_TOPMOST = new IntPtr(-1);
     private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const int VK_SHIFT = 0x10;
@@ -86,14 +86,12 @@ internal static class Win32Window
     [DllImport("user32.dll")] private static extern IntPtr SetCursor(IntPtr cursor);
     [DllImport("user32.dll")] private static extern IntPtr SetCapture(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern IntPtr GetCapture();
     [DllImport("user32.dll")] private static extern bool TrackMouseEvent(ref TRACKMOUSEEVENT e);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Native.POINT p);
     [DllImport("user32.dll")] private static extern short GetKeyState(int key);
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
-    [DllImport("user32.dll")]
-    private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr dstDc, ref Native.POINT dst, ref SIZE size,
-        IntPtr srcDc, ref Native.POINT src, uint key, ref BLENDFUNCTION blend, uint flags);
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorEnumProc proc, IntPtr data);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(Native.POINT p, uint flags);
@@ -105,6 +103,7 @@ internal static class Win32Window
     [DllImport("gdi32.dll")]
     private static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFOHEADER header, uint usage, out IntPtr bits, IntPtr section, uint offset);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string name);
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)] private static extern IntPtr GetProcAddress(IntPtr module, string name);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
@@ -174,6 +173,8 @@ internal static class Win32Window
 
     public static void Hide(IntPtr hwnd) => ShowWindow(hwnd, SW_HIDE);
 
+    public static void Show(IntPtr hwnd) => ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+
     /// <summary>Puts the window in front of the others of its kind (the always-on-top ones when it is one of them).</summary>
     public static void BringToFront(IntPtr hwnd, bool topmost) =>
         SetWindowPos(hwnd, topmost ? HWND_TOPMOST : HWND_TOP, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
@@ -181,42 +182,21 @@ internal static class Win32Window
     public static void MoveTo(IntPtr hwnd, int x, int y) =>
         SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 
-    /// <summary>
-    /// Shows <paramref name="pixels"/> (BGRA, premultiplied alpha, bottom row first) as the window's picture at
-    /// <paramref name="x"/>, <paramref name="y"/> on the desktop.
-    /// </summary>
-    public static bool Present(IntPtr hwnd, byte[] pixels, int width, int height, int x, int y, byte alpha)
+    /// <summary>Shows a hidden window directly under another one.</summary>
+    public static void ShowUnder(IntPtr hwnd, IntPtr above) =>
+        SetWindowPos(hwnd, above, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+
+    /// <summary>What one window holds of the mouse and the keyboard goes to another.</summary>
+    public static void PassOn(IntPtr from, IntPtr to)
     {
-        var header = new BITMAPINFOHEADER
-        {
-            biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER)),
-            biWidth = width,
-            biHeight = height,                    // positive: bottom-up rows, as Unity reads a texture back
-            biPlanes = 1,
-            biBitCount = 32,
-        };
-        IntPtr screen = GetDC(IntPtr.Zero);
-        IntPtr memory = CreateCompatibleDC(screen);
-        IntPtr bitmap = CreateDIBSection(screen, ref header, 0, out IntPtr bits, IntPtr.Zero, 0);
-        bool ok = false;
-        if (bitmap != IntPtr.Zero)
-        {
-            Marshal.Copy(pixels, 0, bits, width * height * 4);
-            IntPtr old = SelectObject(memory, bitmap);
-            var dst = new Native.POINT { X = x, Y = y };
-            var src = new Native.POINT();
-            var size = new SIZE { cx = width, cy = height };
-            var blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = alpha, AlphaFormat = AC_SRC_ALPHA };
-            ok = UpdateLayeredWindow(hwnd, screen, ref dst, ref size, memory, ref src, 0, ref blend, ULW_ALPHA);
-            SelectObject(memory, old);
-            DeleteObject(bitmap);
-        }
-        DeleteDC(memory);
-        ReleaseDC(IntPtr.Zero, screen);
-        if (ok)
-            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-        return ok;
+        if (GetCapture() == from)
+            SetCapture(to);
+        if (IsForeground(from))
+            Activate(to);
     }
+
+    /// <summary>The game runs under Wine or Proton (Linux, Steam Deck), not on Windows.</summary>
+    public static readonly bool UnderWine = GetProcAddress(GetModuleHandle("ntdll.dll"), "wine_get_version") != IntPtr.Zero;
 
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr hwnd, ref Native.POINT p);

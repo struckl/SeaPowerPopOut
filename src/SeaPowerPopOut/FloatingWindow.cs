@@ -21,7 +21,9 @@ internal sealed class FloatingWindow
     private readonly FloatingBoard board;
     public readonly GameWindow Window;
     public readonly string Kind;
-    public IntPtr Handle { get; private set; }
+    /// <summary>Its window on the desktop now (<see cref="SteadyWindow"/> has three under Proton).</summary>
+    public IntPtr Handle => desktop.Handle;
+    private readonly SteadyWindow desktop;
 
     /// <summary>Where the game window's top left corner (with its resize frame) is on the desktop.</summary>
     public Vector2Int Place;
@@ -29,7 +31,7 @@ internal sealed class FloatingWindow
     public UnityEngine.Rect WindowRect;
     /// <summary>The part of the picture this window shows: the game window and its open menus.</summary>
     public UnityEngine.Rect Shown;
-    public bool ReadbackPending;
+    public int ReadbacksPending;
     public bool Placed;                           // its first size is known and its place checked against the monitors
     public bool Dirty = true;
     /// <summary>Size factor for the monitor's Windows scaling, relative to the monitor windows first open on.</summary>
@@ -43,7 +45,17 @@ internal sealed class FloatingWindow
     /// <summary>The last picture read back for this window (reused while the size stays).</summary>
     public byte[] Pixels;
 
+    /// <summary>One of its menus is open (a tooltip does not count): the mouse is the menu's, also over the 3D picture.</summary>
+    public bool MenuShown;
+    /// <summary>Its width in the picture with room to grow, so the windows beside it stay put while it is resized.</summary>
+    public float Slot;
+
+    private const int LostReleaseFrames = 3;      // no button down for this long: the release of a drag got lost
+
     private bool leaveWatched;
+    private bool resizeWaits;                     // the mouse moved: the new size is set once a frame
+    private int framesUp;
+    private Vector2Int moved;                     // how far drags have moved the window: a picture on its way moves along
     private Mode mode;
     private int edges;                            // 1 left, 2 right, 4 top, 8 bottom
     private Native.POINT startCursor;
@@ -59,7 +71,7 @@ internal sealed class FloatingWindow
         Kind = kind;
         Place = place;
         HoldsWorld = WorldViewOut.IsWorldView(kind);
-        Handle = Win32Window.Create("R.A.T.S. Pop-Out Windows", OnMessage);
+        desktop = new SteadyWindow("R.A.T.S. Pop-Out Windows", OnMessage);
     }
 
     public bool Alive => Handle != IntPtr.Zero;
@@ -70,8 +82,53 @@ internal sealed class FloatingWindow
             return;
         if (mode != Mode.None)
             Win32Window.Release();
-        Win32Window.Destroy(Handle);
-        Handle = IntPtr.Zero;
+        desktop.Destroy();
+    }
+
+    public bool Owns(IntPtr hwnd) => desktop.Owns(hwnd);
+
+    public void Hide() => desktop.Hide();
+
+    public void SetTopmost(bool topmost) => desktop.SetTopmost(topmost);
+
+    public bool Resizing => mode == Mode.Resize;
+
+    /// <summary>The player drags the window or one of its edges.</summary>
+    public bool Busy => mode != Mode.None;
+
+    /// <summary>Once a frame, before the game's UI lays itself out: the size the mouse asks for.</summary>
+    public void FollowMouse()
+    {
+        if (mode == Mode.Resize && resizeWaits)
+            ResizeTo(Win32Window.Cursor());
+        resizeWaits = false;
+    }
+
+    /// <summary>Once a frame, after the game drew.</summary>
+    public void Tick()
+    {
+        framesUp = mode == Mode.None || Win32Window.LeftButtonHeld() ? 0 : framesUp + 1;
+        if (framesUp >= LostReleaseFrames)
+        {
+            Win32Window.Release();
+            EndMode();
+        }
+        desktop.Tick();
+    }
+
+    /// <summary>Where a part of the picture drawn now belongs on the desktop, also once later drags moved the window.</summary>
+    public Func<Vector2Int> PlaceOf(UnityEngine.Rect part)
+    {
+        Vector2Int at = ToDesktop(part.min) - moved;
+        return () => at + moved;
+    }
+
+    /// <summary>Shows the pixels read back for a part of the picture at a place on the desktop.</summary>
+    public void Present(UnityEngine.Rect part, Vector2Int at, byte alpha)
+    {
+        var place = new Native.RECT { Left = at.x, Top = at.y, Right = at.x + (int)part.width, Bottom = at.y + (int)part.height };
+        if (!desktop.Present(Pixels, place, alpha, mode == Mode.Resize))
+            Dirty = true;
     }
 
     /// <summary>Desktop position of a point of the picture, as this window places it.</summary>
@@ -83,19 +140,22 @@ internal sealed class FloatingWindow
 
     private IntPtr OnMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
+        if (desktop.Swapping && msg == Win32Window.WM_CAPTURECHANGED)
+            return IntPtr.Zero;
         // The World View's 3D picture: its mouse goes on to the game.
         bool world = HoldsWorld && mode == Mode.None && WorldViewOut.Message(this, msg, wParam, lParam);
-        return world || OnPointer(msg, wParam, lParam) || OnButton(msg, Win32Window.PointOf(lParam)) || OnKey(msg, wParam)
+        Native.POINT local = desktop.ToPicture(hwnd, Win32Window.PointOf(lParam));
+        return world || OnPointer(msg, wParam, lParam, local) || OnButton(msg, local) || OnKey(msg, wParam)
             ? IntPtr.Zero : OnWindow(hwnd, msg, wParam, lParam);
     }
 
     /// <summary>Pointer moves, the wheel and the end of a drag. True = handled.</summary>
-    private bool OnPointer(uint msg, IntPtr wParam, IntPtr lParam)
+    private bool OnPointer(uint msg, IntPtr wParam, IntPtr lParam, Native.POINT local)
     {
         switch (msg)
         {
             case Win32Window.WM_MOUSEMOVE:
-                MouseMoved(Win32Window.PointOf(lParam));
+                MouseMoved(local);
                 return true;
             case Win32Window.WM_MOUSEWHEEL:
                 Wheel(Win32Window.PointOf(lParam), Win32Window.WheelDelta(wParam));
@@ -201,7 +261,7 @@ internal sealed class FloatingWindow
         if (mode == Mode.Drag)
             DragTo(Win32Window.Cursor());
         else if (mode == Mode.Resize)
-            ResizeTo(Win32Window.Cursor());
+            resizeWaits = true;
         else
         {
             Vector2 p = ToPicture(local);
@@ -261,7 +321,7 @@ internal sealed class FloatingWindow
     public bool Maximized => restorePlace.HasValue;
 
     /// <summary>One of its menus or popups is open: what is shown reaches past the window itself.</summary>
-    private bool MenuOpen => Shown.width > WindowRect.width + 1f || Shown.height > WindowRect.height + 1f;
+    private bool MenuOpen => MenuShown || Shown.width > WindowRect.width + 1f || Shown.height > WindowRect.height + 1f;
 
     /// <summary>Moved or resized by hand (more than a jitter of the mouse): no longer maximized.</summary>
     private void LeaveMaximized(Native.POINT cursor)
@@ -326,8 +386,13 @@ internal sealed class FloatingWindow
     {
         if (mode == Mode.None)
             return;
+        // Up to where the button was let go: with the game stuttering, the last moves may not have come.
+        Native.POINT cursor = Win32Window.Cursor();
+        resizeWaits |= cursor.X != startCursor.X || cursor.Y != startCursor.Y;
+        FollowMouse();
         mode = Mode.None;
         edges = 0;
+        Dirty = true;                             // the room a resize had around the picture goes
         board.Remember(this);
     }
 
@@ -335,9 +400,11 @@ internal sealed class FloatingWindow
     {
         LeaveMaximized(cursor);
         var wanted = new Vector2Int(startPlace.x + cursor.X - startCursor.X, startPlace.y + cursor.Y - startCursor.Y);
+        Vector2Int before = Place;
         Place = DesktopSnap.Move(board.Windows, this, wanted, cursor);
+        moved += Place - before;
         Vector2Int at = ToDesktop(Shown.min);
-        Win32Window.MoveTo(Handle, at.x, at.y);
+        desktop.MoveTo(at.x, at.y);
     }
 
     private void ResizeTo(Native.POINT cursor)
@@ -354,6 +421,9 @@ internal sealed class FloatingWindow
             (edges & 1) != 0 ? Mathf.RoundToInt(r.xMax - size.x) : startPlace.x,
             (edges & 4) != 0 ? Mathf.RoundToInt(r.yMax - size.y) : startPlace.y);
     }
+
+    /// <summary>The pointer is on an edge that resizes the window.</summary>
+    public bool CursorOnEdge() => EdgesAt(PictureAtCursor()) != 0;
 
     /// <summary>Which edges of the game window (with its frame) a point of the picture is on.</summary>
     private int EdgesAt(Vector2 p)

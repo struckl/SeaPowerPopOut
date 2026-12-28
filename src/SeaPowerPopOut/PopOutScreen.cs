@@ -107,6 +107,7 @@ internal sealed partial class PopOutScreen : RigHost
         if (smartHarmony == null && Rig.Hooks.IsActive(Patches.WindowsFeature))
             ApplySmartHooks();
         CheckHotkeys();
+        board?.FollowMouse();
         FoldAtEdges();
         while (deferred.Count > 0)
         {
@@ -125,7 +126,8 @@ internal sealed partial class PopOutScreen : RigHost
             }
             catch (Exception ex) { Rig.Log.Error($"screen update: {ex.Message}"); }
         }
-        if (Time.unscaledTime >= nextSave)
+        // Not in the middle of a drag: writing the file would make it stutter.
+        if (Time.unscaledTime >= nextSave && !(board?.Busy ?? false))
         {
             nextSave = Time.unscaledTime + SaveInterval;
             Layout.Save();
@@ -413,7 +415,10 @@ internal sealed partial class PopOutScreen : RigHost
             return;
         int index = from.Windows.IndexOf(content);
         if (index < 0)
+        {
+            Rig.Log.Warn($"{Kind(content)} was not found on the {(toPopOut ? "main" : "pop-out")} screen - it stays where it is.");
             return;
+        }
         from.Windows.RemoveAt(index);
         if (toPopOut)
             CopyNewResources();

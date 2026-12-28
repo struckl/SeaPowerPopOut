@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### For players
+
+- **World View without a frame cap**: popped out, it now runs at the game's own frame rate (it stopped at 30, at most 60 per second).
+  - The setting World View rate is gone. To save frame time, use the game's own option for how often the World View is drawn.
+- **Fixed popped-out windows flashing white while they are resized** on Linux and Steam Deck (Proton), also when a menu opens or a window is maximized.
+- **Smoother resizing**: a popped-out window follows the mouse with every frame, and the opposite edge stays still.
+  - It showed only every second or third frame, and a late picture was put at the window's newest place, so it shook.
+- **Fixed the World View's title bar menu**: "Back to the main screen" and the other entries did nothing where the menu lay over the 3D picture.
+  - The 3D view took those clicks. An open menu now gets them; a click beside it closes it.
+
+### Under the hood
+
+- **Several read-backs at once for the World View**: with one at a time it showed only every second or third frame, whatever the setting said.
+- **A window that changes size under Proton is prepared hidden** and swapped in (`SteadyWindow`); on Windows nothing changes there.
+  - It never covers a whole monitor: Wine makes such a window a fullscreen one, which takes clicks and focus from the game.
+- **The pop-out picture grows in bigger steps**, and the windows in it keep their place while one is resized: less to draw again.
+- **A mouse release that got lost** no longer keeps a drag going or the main screen without the mouse.
+
 ## 2.1.1 - 2026-12-27 - windows back on screen
 
 ### For players

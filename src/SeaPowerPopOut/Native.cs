@@ -12,6 +12,7 @@ internal static class Native
         public int Left, Top, Right, Bottom;
         public int Width => Right - Left;
         public int Height => Bottom - Top;
+        public bool Contains(RECT r) => r.Left >= Left && r.Top >= Top && r.Right <= Right && r.Bottom <= Bottom;
         public override string ToString() => $"{Left},{Top} {Width}x{Height}";
     }
 
@@ -20,6 +21,13 @@ internal static class Native
     {
         public int X, Y;
     }
+
+    /// <summary>The smallest rectangle around both.</summary>
+    public static RECT Union(RECT a, RECT b) => new RECT
+    {
+        Left = Math.Min(a.Left, b.Left), Top = Math.Min(a.Top, b.Top),
+        Right = Math.Max(a.Right, b.Right), Bottom = Math.Max(a.Bottom, b.Bottom),
+    };
 
     private const uint GA_ROOT = 2;
     private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1), HWND_NOTOPMOST = new IntPtr(-2);

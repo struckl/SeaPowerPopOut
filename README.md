@@ -52,7 +52,6 @@ Manual install: put `SeaPowerPopOut.dll` and `_info.ini` into `<Sea Power>\Sea P
 | 1. General > Enable window memory | on | master switch for every Smart Windows feature (needs a restart) |
 | 2. Pop-out screen > Monitor | 0 | where a window first opens: 0 = first monitor the game does not use; 1 = the game's; 2, 3 = the next ones |
 | 2. Pop-out screen > Refresh rate | 15 | new content per second in popped-out windows (5-60) |
-| 2. Pop-out screen > World View rate | 30 | frames per second of the popped-out World View (5-60) |
 | 2. Pop-out screen > Hide or show key / Glass mode key | Ctrl+Shift+P / G | hotkeys |
 | 2. Pop-out screen > Drag out to pop | on | drag a window out of the game to pop it |
 | 2. Pop-out screen > Always on top | on | windows stay above other programs while you are in the game |

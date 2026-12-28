@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Noesis;
+using SeaPower;
 using UnityEngine;
 using UnityEngine.Rendering;
 using GameWindow = SeapowerUI.Window;
@@ -17,10 +18,15 @@ namespace SeaPowerPopOut;
 internal sealed class FloatingBoard
 {
     private const float Gap = 480f;               // room around each window in the picture for its menus and panels (window units)
-    private const int TextureStep = 256;          // the picture grows in steps, not at every resize
+    private const int TextureStep = 1024;         // the picture grows in steps, not at every resize
+    private const float SlotStep = 512f;          // a window's room in the picture grows in steps: its neighbours stay put
     private const int MaxTexture = 16384;
     private const int Cascade = 40;               // pixels between windows opening at the default place
     private const float TopmostCheckInterval = 0.5f;
+    // A read-back takes two or three frames; with one at a time the World View, or a window being resized, would show
+    // every third frame only.
+    private const int SmoothReadbacks = 4;
+    private const int OpaqueCheckStep = 16;       // pixels between the samples of the World View's alpha
 
     private readonly List<FloatingWindow> windows = new List<FloatingWindow>();
     private readonly FrameworkElement root;
@@ -31,9 +37,10 @@ internal sealed class FloatingBoard
     private float baseDpi = 96f;
     private bool topmost;
     private float nextTopmostCheck;
-    private float nextRefresh, nextWorldRefresh;
+    private float nextRefresh;
     private bool drawnSinceRefresh;
     private bool hidden, glass;
+    private int grownFrame = -1;                  // the picture is new, and empty until the next frame is drawn
 
     /// <summary>A window dragged out of the game: when it opens here, the drag goes on in its own window.</summary>
     public static string DragOnArrival;
@@ -59,7 +66,7 @@ internal sealed class FloatingBoard
     public void SetBaseMonitor(Native.RECT area) =>
         baseDpi = Win32Window.DpiAt(new Native.POINT { X = (area.Left + area.Right) / 2, Y = (area.Top + area.Bottom) / 2 });
 
-    public bool Owns(IntPtr hwnd) => windows.Exists(w => w.Handle == hwnd);
+    public bool Owns(IntPtr hwnd) => windows.Exists(w => w.Owns(hwnd));
 
     public bool IsMaximized(GameWindow window) => windows.Exists(w => ReferenceEquals(w.Window, window) && w.Maximized);
 
@@ -88,13 +95,25 @@ internal sealed class FloatingBoard
         w.WorldRect = ScreenCutOut.Bounds(w.WorldView) ?? default;
     }
 
+    /// <summary>The player drags a window or one of its edges.</summary>
+    public bool Busy => windows.Exists(w => w.Busy);
+
+    /// <summary>Once a frame, before the game's UI lays itself out: a window being resized takes the size the mouse asks for.</summary>
+    public void FollowMouse()
+    {
+        foreach (FloatingWindow w in windows)
+            w.FollowMouse();
+    }
+
     /// <summary>
     /// Once a frame, after the game drew: windows come and go with the game windows, the picture is laid out, and
     /// every window whose part changed asks the graphics card for its pixels.
     /// </summary>
-    public void Update(List<GameWindow> gameWindows, List<(UnityEngine.Rect box, GameWindow owner)> overlays)
+    public void Update(List<GameWindow> gameWindows, List<ScreenCutOut.Overlay> overlays)
     {
         Follow(gameWindows);
+        foreach (FloatingWindow w in windows)
+            w.Tick();
         if (hidden)
             return;
         LayOut();
@@ -103,10 +122,8 @@ internal sealed class FloatingBoard
         bool refresh = Time.unscaledTime >= nextRefresh;
         if (refresh)
             nextRefresh = Time.unscaledTime + 1f / Mathf.Max(1f, Mathf.Round(Settings.RefreshRate.Value));
-        // The World View's 3D picture changes every frame: its window has a rate of its own.
-        bool worldRefresh = Time.unscaledTime >= nextWorldRefresh;
-        if (worldRefresh)
-            nextWorldRefresh = Time.unscaledTime + 1f / Mathf.Max(1f, Mathf.Round(Settings.WorldViewRate.Value));
+        // The World View follows the game frame by frame, or its option to draw the 3D view every second or fourth one.
+        bool worldDrawn = CameraManager.Main != null && CameraManager.Main.enabled;
         foreach (FloatingWindow w in windows)
         {
             if (!w.Alive)
@@ -114,7 +131,7 @@ internal sealed class FloatingBoard
             if (w.HoldsWorld)
             {
                 FindWorld(w);
-                if (worldRefresh)
+                if (worldDrawn)
                     w.Dirty = true;
             }
             UnityEngine.Rect shown = Union(w, overlays);
@@ -125,7 +142,7 @@ internal sealed class FloatingBoard
             }
             if (refresh && drawnSinceRefresh)
                 w.Dirty = true;
-            if (w.Dirty && !w.ReadbackPending)
+            if (w.Dirty && Time.frameCount != grownFrame && w.ReadbacksPending < (w.HoldsWorld || w.Resizing ? SmoothReadbacks : 1))
                 Read(w);
         }
         if (refresh)
@@ -139,7 +156,7 @@ internal sealed class FloatingBoard
         foreach (FloatingWindow w in windows)
         {
             if (hidden)
-                Win32Window.Hide(w.Handle);
+                w.Hide();
             else
                 w.Dirty = true;
         }
@@ -216,7 +233,7 @@ internal sealed class FloatingBoard
         foreach (FloatingWindow w in windows)
         {
             if (w.Alive)
-                Native.SetTopmost(w.Handle, top);
+                w.SetTopmost(top);
         }
     }
 
@@ -344,6 +361,8 @@ internal sealed class FloatingBoard
         foreach (FloatingWindow w in windows)
         {
             GameWindow window = w.Window;
+            // Measured before anything moves: where the picture just drawn has it.
+            w.WindowRect = ScreenCutOut.Bounds(Frame(window)) ?? default;
             FollowScaling(w);
             if (window.Maximized)
             {
@@ -353,14 +372,15 @@ internal sealed class FloatingBoard
             float unit = scale * w.Zoom;
             if (Math.Abs(window.X - x / unit) > 0.5f) window.X = x / unit;
             if (Math.Abs(window.Y - room / unit) > 0.5f) window.Y = room / unit;
-            w.WindowRect = ScreenCutOut.Bounds(Frame(window)) ?? default;
             if (!w.Placed && w.WindowRect.width > 0f)
             {
                 // A remembered place may not fit the window's size or today's monitors: it opens fully on one.
                 w.Place = DesktopSnap.Keep(w.Place, w.WindowRect.size);
                 w.Placed = true;
             }
-            x += Mathf.Max(w.WindowRect.width, window.ActualWidth * unit) + room;
+            float slot = Mathf.Ceil(Mathf.Max(w.WindowRect.width, window.ActualWidth * unit) / SlotStep) * SlotStep;
+            w.Slot = w.Resizing ? Mathf.Max(w.Slot, slot) : slot;
+            x += w.Slot + room;
             height = Mathf.Max(height, w.WindowRect.height);
         }
         Grow(Mathf.CeilToInt(x), Mathf.CeilToInt(height + 2f * room));
@@ -399,6 +419,8 @@ internal sealed class FloatingBoard
         texture = NewTexture(w, h);
         if (View != null)
             View.Texture = texture;
+        grownFrame = Time.frameCount;
+        root.InvalidateVisual();                  // drawn again even when nothing in it changes
         if (old != null)
         {
             old.Release();
@@ -422,15 +444,19 @@ internal sealed class FloatingBoard
     /// The window with its frame and every open menu or tooltip of its own; one of unknown owner (the unit menu opens
     /// at the mouse) goes with the window nearest to it.
     /// </summary>
-    private UnityEngine.Rect Union(FloatingWindow w, List<(UnityEngine.Rect box, GameWindow owner)> overlays)
+    private UnityEngine.Rect Union(FloatingWindow w, List<ScreenCutOut.Overlay> overlays)
     {
+        w.MenuShown = false;
         UnityEngine.Rect r = w.WindowRect;
         if (r.width <= 0f || r.height <= 0f)
             return default;
-        foreach ((UnityEngine.Rect o, GameWindow owner) in overlays)
+        foreach (ScreenCutOut.Overlay overlay in overlays)
         {
-            if (owner != null ? ReferenceEquals(owner, w.Window) : Nearest(o) == w)
-                r = UnityEngine.Rect.MinMaxRect(Mathf.Min(r.xMin, o.xMin), Mathf.Min(r.yMin, o.yMin), Mathf.Max(r.xMax, o.xMax), Mathf.Max(r.yMax, o.yMax));
+            UnityEngine.Rect o = overlay.Box;
+            if (overlay.Owner != null ? !ReferenceEquals(overlay.Owner, w.Window) : Nearest(o) != w)
+                continue;
+            w.MenuShown |= overlay.Menu;
+            r = UnityEngine.Rect.MinMaxRect(Mathf.Min(r.xMin, o.xMin), Mathf.Min(r.yMin, o.yMin), Mathf.Max(r.xMax, o.xMax), Mathf.Max(r.yMax, o.yMax));
         }
         int x0 = Mathf.Max(0, Mathf.FloorToInt(r.xMin)), y0 = Mathf.Max(0, Mathf.FloorToInt(r.yMin));
         int x1 = Mathf.Min(Texture.width, Mathf.CeilToInt(r.xMax)), y1 = Mathf.Min(Texture.height, Mathf.CeilToInt(r.yMax));
@@ -458,56 +484,87 @@ internal sealed class FloatingBoard
         UnityEngine.Rect r = w.Shown;
         if (r.width <= 0f || r.height <= 0f)
         {
-            Win32Window.Hide(w.Handle);
+            w.Hide();
             w.Dirty = false;
             return;
         }
         w.Dirty = false;
-        w.ReadbackPending = true;
+        w.ReadbacksPending++;
         int width = (int)r.width, height = (int)r.height;
         // Unity reads textures bottom row first.
         int y = Texture.height - (int)r.yMax;
+        Func<Vector2Int> place = w.PlaceOf(r);
         AsyncGPUReadback.Request(Texture, 0, (int)r.xMin, width, y, height, 0, 1, UnityEngine.TextureFormat.BGRA32,
-            request => Arrived(w, request, r));
+            request => Arrived(w, request, r, place));
     }
 
     /// <summary>
     /// The window's own box (its resize frame is fully transparent) gets alpha 1 where it has none: invisible, but
     /// Windows hands a layered window only the clicks on pixels that are not fully transparent.
     /// </summary>
-    private static void Solidify(byte[] pixels, int width, int height, UnityEngine.Rect window, UnityEngine.Rect shown)
+    private static void Solidify(byte[] pixels, int width, int height, FloatingWindow w, UnityEngine.Rect shown)
     {
-        int x0 = Mathf.Max(0, Mathf.FloorToInt(window.xMin - shown.xMin)), x1 = Mathf.Min(width, Mathf.CeilToInt(window.xMax - shown.xMin));
-        int y0 = Mathf.Max(0, Mathf.FloorToInt(window.yMin - shown.yMin)), y1 = Mathf.Min(height, Mathf.CeilToInt(window.yMax - shown.yMin));
-        for (int y = y0; y < y1; y++)
+        RectInt window = Inside(w.WindowRect, shown, width, height);
+        // The World View comes every frame and is nearly all 3D picture: that part is skipped while it is opaque.
+        RectInt world = Inside(w.WorldRect, shown, width, height);
+        if (!Opaque(pixels, width, height, world))
+            world = default;
+        for (int y = window.yMin; y < window.yMax; y++)
         {
-            int row = (height - 1 - y) * width * 4;   // rows come bottom first
-            for (int x = x0; x < x1; x++)
-            {
-                int a = row + x * 4 + 3;
-                if (pixels[a] == 0)
-                    pixels[a] = 1;
-            }
+            bool skip = y >= world.yMin && y < world.yMax;
+            SolidifyRow(pixels, width, height, y, window.xMin, skip ? world.xMin : window.xMax);
+            if (skip)
+                SolidifyRow(pixels, width, height, y, world.xMax, window.xMax);
         }
     }
 
-    private void Arrived(FloatingWindow w, AsyncGPUReadbackRequest request, UnityEngine.Rect r)
+    private static void SolidifyRow(byte[] pixels, int width, int height, int y, int x0, int x1)
     {
-        w.ReadbackPending = false;
+        int row = (height - 1 - y) * width * 4;       // rows come bottom first
+        for (int a = row + x0 * 4 + 3; a < row + x1 * 4; a += 4)
+        {
+            if (pixels[a] == 0)
+                pixels[a] = 1;
+        }
+    }
+
+    private static bool Opaque(byte[] pixels, int width, int height, RectInt part)
+    {
+        for (int y = part.yMin; y < part.yMax; y += OpaqueCheckStep)
+        {
+            for (int x = part.xMin; x < part.xMax; x += OpaqueCheckStep)
+            {
+                if (pixels[((height - 1 - y) * width + x) * 4 + 3] == 0)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>A rectangle of the picture in the pixels of the part read back.</summary>
+    private static RectInt Inside(UnityEngine.Rect r, UnityEngine.Rect shown, int width, int height)
+    {
+        int x0 = Mathf.Clamp(Mathf.FloorToInt(r.xMin - shown.xMin), 0, width), x1 = Mathf.Clamp(Mathf.CeilToInt(r.xMax - shown.xMin), x0, width);
+        int y0 = Mathf.Clamp(Mathf.FloorToInt(r.yMin - shown.yMin), 0, height), y1 = Mathf.Clamp(Mathf.CeilToInt(r.yMax - shown.yMin), y0, height);
+        return new RectInt(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    private void Arrived(FloatingWindow w, AsyncGPUReadbackRequest request, UnityEngine.Rect r, Func<Vector2Int> place)
+    {
+        w.ReadbacksPending--;
+        w.Dirty |= request.hasError;              // the picture was replaced meanwhile
         if (!w.Alive || request.hasError || hidden)
             return;
         int width = (int)r.width, height = (int)r.height;
-        // One buffer per window, kept while its size stays: the World View arrives up to 60 times a second.
+        // One buffer per window, kept while its size stays: the World View arrives every frame.
         Unity.Collections.NativeArray<byte> data = request.GetData<byte>();
         if (data.Length < width * height * 4)
             return;
         if (w.Pixels == null || w.Pixels.Length != data.Length)
             w.Pixels = new byte[data.Length];
         data.CopyTo(w.Pixels);
-        byte[] pixels = w.Pixels;
-        Solidify(pixels, width, height, w.WindowRect, r);
-        Vector2Int at = w.ToDesktop(r.min);
+        Solidify(w.Pixels, width, height, w, r);
         byte alpha = glass ? (byte)Mathf.RoundToInt(Mathf.Clamp01(Settings.GlassOpacity.Value) * 255f) : (byte)255;
-        Win32Window.Present(w.Handle, pixels, width, height, at.x, at.y, alpha);
+        w.Present(r, place(), alpha);
     }
 }

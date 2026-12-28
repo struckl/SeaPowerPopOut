@@ -21,7 +21,7 @@ State: built 2026-12-03; VM round 3 (2026-12-05): 18 GREEN, 0 RED. Camera turn, 
 |---|---|---|
 | 3D picture | The game draws the 3D world into its own pip image, which `Pip3DView` paints | Nothing to do: the picture moves with the window (found while building; the desktop-mode texture is not needed) |
 | Window chrome | The World View is a normal game window (`WorldViewModel`) | Pops out to the pop-out screen like the others: the game's own title bar, frame, menus |
-| Desktop window | `FloatingBoard` reads its picture back (`AsyncGPUReadback`) and shows it (`UpdateLayeredWindow`) at Refresh rate (15/s) | The window holding the World View gets its own rate (new setting, default 30/s, up to the game's frame rate); only its rectangle is read back |
+| Desktop window | `FloatingBoard` reads its picture back (`AsyncGPUReadback`) and shows it (`UpdateLayeredWindow`) at Refresh rate (15/s) | The window holding the World View follows the game's frame rate; only its rectangle is read back |
 | Mouse to the world | `MouseHandedToWorld` / `RemapMouse` use the World View's rectangle on the game screen | Use the floating window's rectangle on the desktop; mouse buttons and wheel go on to the game (see Risks) |
 | Main screen | The map is a window in Desktop mode | Map fullscreen while the World View is out; the game's pip image is off |
 
@@ -31,7 +31,7 @@ State: built 2026-12-03; VM round 3 (2026-12-05): 18 GREEN, 0 RED. Camera turn, 
 2. Let `WorldViewModel` pop out (drop it from `StayHome`); `MapViewModel` stays home.
 3. Texture path on while the World View is out (`DesktopPatches.Live` = Desktop mode or World View out); release it when it comes back or the mission ends.
 4. Main screen: map to fullscreen while out, back to the player's layout after.
-5. Own refresh rate for the World View window: setting `World View rate` (5 to 60, default 30), Options tab row.
+5. The World View window shows every frame the game draws; the game's own World View render rate option (every, every second, every fourth frame) sets less.
 6. Mouse: world rectangle from the floating window; a press that began in it stays with the world until released (as today).
 7. The game's own "World View on second monitor" on: the pop-out mark on the World View is off, tooltip says why.
 8. Exclusive fullscreen: log warning as today; floating windows need borderless windowed.
@@ -43,7 +43,7 @@ State: built 2026-12-03; VM round 3 (2026-12-05): 18 GREEN, 0 RED. Camera turn, 
 | Risk | What then |
 |---|---|
 | The game's input reads only its own window: forwarded messages may not move the camera or select | Spike step 1. Fallback: Harmony on the game's input reads (`CameraControls`, `MouseControlState`) fed from the floating window; last resort: view-only World View, said in the texts |
-| Read-back cost at 30/s (1080p is about 8 MB a frame) | Own rate setting; read back only the World View; measure frame time before/after with `tools/perf-director` |
+| Read-back cost at every frame (1080p is about 8 MB a frame) | Read back only the World View, its opaque part is not gone through; the game's own render rate option; measure frame time before/after with `tools/perf-director` |
 | Supersampling makes the camera texture big | Already shrunk before showing (`TextureResolve`); read back the shown texture only |
 | Photo mode, map fullscreen toggles, game's own second monitor option | Each gets a test row |
 | Desktop mode on at the same time | World View out wins; desktops arrange the rest |

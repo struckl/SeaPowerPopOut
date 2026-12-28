@@ -22,6 +22,7 @@ internal static class WorldViewOut
 {
     private const int MK_LBUTTON = 0x01, MK_RBUTTON = 0x02, MK_MBUTTON = 0x10;
     private const int SeenCheckFrames = 3;
+    private const int LostReleaseFrames = 3;      // no button down for this long: its release got lost
 
     // Null when a game update renamed the field: the hooks are then not declared (Patches) and this is never read.
     private static readonly AccessTools.FieldRef<MainGameViewModel, WorldViewWindowViewModel> WorldWindow =
@@ -32,6 +33,7 @@ internal static class WorldViewOut
     private static int pressed;
     private static FloatingWindow holder;
     private static bool inside;
+    private static int framesUp;
     private static NoesisView mutedView;
 
     // One log line each, so a test run can see whether the game took forwarded input.
@@ -88,7 +90,8 @@ internal static class WorldViewOut
         holder = board?.WorldHolder();
         inside = false;
         if (holder != null && holder.WorldRect.width > 0f && Native.OwnWindowUnderCursor() == holder.Handle)
-            inside = holder.WorldRect.Contains(holder.PictureAtCursor());
+            inside = OverWorld(holder);
+        FreeLostPress();
         MuteMainView(Active);
         ReportSeen();
     }
@@ -141,7 +144,9 @@ internal static class WorldViewOut
         }
     }
 
-    private static bool OverWorld(FloatingWindow w) => w.WorldRect.width > 0f && w.WorldRect.Contains(w.PictureAtCursor());
+    // Its menus hang over the 3D picture, and the picture reaches into the band that resizes the window: both go first.
+    private static bool OverWorld(FloatingWindow w) =>
+        w.WorldRect.width > 0f && !w.MenuShown && w.WorldRect.Contains(w.PictureAtCursor()) && !w.CursorOnEdge();
 
     private static bool Down(FloatingWindow w, uint msg, int bit, IntPtr wParam)
     {
@@ -168,6 +173,17 @@ internal static class WorldViewOut
         if (pressed == 0)
             Win32Window.Release();
         return true;
+    }
+
+    /// <summary>A press whose release never came must not keep the mouse from the main screen.</summary>
+    private static void FreeLostPress()
+    {
+        bool held = Win32Window.ButtonHeld(0) || Win32Window.ButtonHeld(1) || Win32Window.ButtonHeld(2);
+        framesUp = pressed == 0 || held ? 0 : framesUp + 1;
+        if (framesUp < LostReleaseFrames)
+            return;
+        LetGo();
+        Win32Window.Release();
     }
 
     /// <summary>The floating window lost the mouse capture: a button no longer held is released for the game too.</summary>

@@ -16,8 +16,23 @@ internal sealed class ScreenCutOut
     // A tooltip or menu that just closed may still be fading out.
     private const float ClosedGrace = 0.5f;
 
+    /// <summary>An open menu or tooltip: its box in the picture's pixels and its window (null: not known).</summary>
+    public readonly struct Overlay
+    {
+        public readonly UnityEngine.Rect Box;
+        public readonly GameWindow Owner;
+        public readonly bool Menu;                // takes the mouse; a tooltip does not
+
+        public Overlay(UnityEngine.Rect box, GameWindow owner, bool menu)
+        {
+            Box = box;
+            Owner = owner;
+            Menu = menu;
+        }
+    }
+
     private readonly List<(UIElement element, GameWindow owner, float since)> overlays = new List<(UIElement, GameWindow, float)>();
-    private readonly List<(UnityEngine.Rect box, GameWindow owner)> open = new List<(UnityEngine.Rect, GameWindow)>();
+    private readonly List<Overlay> open = new List<Overlay>();
 
     /// <summary>The windows on the pop-out screen, in the order they came.</summary>
     public List<GameWindow> Windows { get; } = new List<GameWindow>();
@@ -49,8 +64,8 @@ internal sealed class ScreenCutOut
         return Windows;
     }
 
-    /// <summary>Where the open overlays are, in the picture's pixels, and the window each belongs to (null: not known).</summary>
-    public List<(UnityEngine.Rect box, GameWindow owner)> Overlays()
+    /// <summary>The menus and tooltips open now.</summary>
+    public List<Overlay> Overlays()
     {
         open.Clear();
         for (int i = overlays.Count - 1; i >= 0; i--)
@@ -60,7 +75,7 @@ internal sealed class ScreenCutOut
             {
                 UnityEngine.Rect? r = Bounds(element is Popup popup ? popup.Child as FrameworkElement : element as FrameworkElement);
                 if (r.HasValue)
-                    open.Add((r.Value, owner));
+                    open.Add(new Overlay(r.Value, owner, !(element is ToolTip)));
             }
             else if (Time.unscaledTime - since > ClosedGrace)
                 overlays.RemoveAt(i);
